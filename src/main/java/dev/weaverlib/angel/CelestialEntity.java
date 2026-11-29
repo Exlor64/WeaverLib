@@ -21,6 +21,8 @@ import net.minecraft.world.phys.Vec3;
 /** Tracked geometry and lifetime for anchored spells. Only world chains have a damageable hitbox. */
 public final class CelestialEntity extends Entity {
     public static final int GATE = 0, CHAINS = 1, SEAL = 2, SKY = 3, GROUNDS = 4, SWORD = 5;
+    public static final int REFLECT=6, ARMOR=7, VIS_SINK=8, BARRICADE=9, LIGHT=10, SOLAR_GATE=11;
+    net.minecraft.core.BlockPos lightPos;
     private static final EntityDataAccessor<Integer> ROLE = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> OWNER = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> TARGET = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.INT);
@@ -32,11 +34,17 @@ public final class CelestialEntity extends Entity {
     private Vec3 fixed;
     private java.util.UUID ownerId,constructId;
     private float fixedYaw, fixedPitch;
+    private double power=1;
+    DivineScroll.Stored scroll;
+    public double power(){return power;}
     public CelestialEntity(EntityType<? extends CelestialEntity> type, Level level) { super(type,level); noPhysics = true; }
     @Override protected void defineSynchedData(SynchedEntityData.Builder b) {
         b.define(ROLE,GATE);b.define(OWNER,-1);b.define(TARGET,-1);b.define(LIFE,200);b.define(START,0L);b.define(SIZE,1F);b.define(HEALTH,25F);
     }
     void init(int role, ServerPlayer owner, Entity target, Vec3 at, double size, int life) {
+        power=AngelicCasting.power(owner);scroll=DivineScroll.current(owner);
+        if(role==GATE || role==SEAL || role==REFLECT || role==BARRICADE || role==LIGHT)life=AngelicCastingRules.ticks(life,power);
+        entityData.set(HEALTH,(float)(25*power));
         entityData.set(ROLE,role);entityData.set(OWNER,owner.getId());entityData.set(TARGET,target==null?-1:target.getId());
         entityData.set(SIZE,(float)size);entityData.set(LIFE,life);entityData.set(START,level().getGameTime());
         ownerId=owner.getUUID();fixedYaw=target==null?0:target.getYRot();fixedPitch=target==null?0:target.getXRot();
@@ -53,6 +61,7 @@ public final class CelestialEntity extends Entity {
     }
     public Entity target() { return level().getEntity(entityData.get(TARGET)); }
     public double size() { return entityData.get(SIZE); }
+    void beamLength(double value){entityData.set(SIZE,(float)Math.clamp(value,0,RadiantRules.SOLAR_RANGE));}
     public float health() { return entityData.get(HEALTH); }
     public double age(float partial) { return level().getGameTime()+partial-entityData.get(START); }
     public int life() { return entityData.get(LIFE); }
@@ -62,10 +71,21 @@ public final class CelestialEntity extends Entity {
         if(t==null && entityData!=null && role()==CHAINS){float radius=(float)Math.min(4,.6+Math.log1p(size()));return EntityDimensions.scalable(radius*2+.15F,2.2F);}
         return t==null?super.getDimensions(pose):EntityDimensions.scalable(Math.max(.8F,t.getBbWidth()+.3F),Math.max(1,t.getBbHeight()+.2F));
     }
-    @Override public boolean isPickable() { return !isRemoved() && role()==CHAINS; }
+    @Override protected net.minecraft.world.phys.AABB makeBoundingBox() {
+        if(entityData!=null && role()==BARRICADE) {
+            boolean alongX=Math.abs(getLookAngle().z)>=Math.abs(getLookAngle().x);
+            double x=(alongX?RadiantRules.WALL_WIDTH:RadiantRules.WALL_DEPTH)*.5;
+            double z=(alongX?RadiantRules.WALL_DEPTH:RadiantRules.WALL_WIDTH)*.5;
+            return new net.minecraft.world.phys.AABB(getX()-x,getY(),getZ()-z,getX()+x,getY()+RadiantRules.WALL_HEIGHT,getZ()+z);
+        }
+        return super.makeBoundingBox();
+    }
+    @Override public boolean isPickable() { return !isRemoved() && (role()==CHAINS || role()==BARRICADE || role()==REFLECT); }
     @Override public boolean isPushable() { return false; }
-    @Override public boolean canBeCollidedWith() { return false; }
+    @Override public boolean canBeCollidedWith() { return !isRemoved() && role()==BARRICADE; }
     @Override public boolean hurt(DamageSource source,float amount) {
+        if(role()==REFLECT && target()!=null)return RadiantSpells.reflectHit(target(),source,amount);
+        if(role()==BARRICADE){if(!level().isClientSide && source.getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot)shot.discard();return false;}
         if(level().isClientSide || role()!=CHAINS || isRemoved() || !(source.getEntity() instanceof LivingEntity) || !Float.isFinite(amount) || amount<=0)return false;
         entityData.set(HEALTH,Math.max(0,health()-amount));
         level().playSound(null,this,health()<=0?SoundEvents.CHAIN_BREAK:SoundEvents.CHAIN_HIT,SoundSource.PLAYERS,.9F,.75F);
@@ -75,16 +95,20 @@ public final class CelestialEntity extends Entity {
     @Override public void tick() {
         super.tick();
         if(level().isClientSide){
-            if((role()==CHAINS || role()==SEAL || role()==SWORD) && target()!=null)setPos(target().position());
+            if((role()==CHAINS || role()==SEAL || role()==SWORD || role()==REFLECT || role()==ARMOR) && target()!=null)setPos(target().position());
             refreshDimensions();return;
         }
-        if(!(owner() instanceof ServerPlayer p) || !p.isAlive() || age(0)>=life() || age(0)<0
-                || role()!=SWORD && (!Angels.view(p).active() || role()!=GATE && p.level()!=level())) {discard();return;}
+        if(owner() instanceof ServerPlayer p)DivineScroll.run(p,scroll,()->tickServer(p));else discard();
+    }
+    private void tickServer(ServerPlayer p) {
+        if((!DivineScroll.active(p) && dev.weaverlib.PaladinRestrictions.blocked(p)) || !p.isAlive() || p.isSpectator() || age(0)>=life() || age(0)<0
+                || role()!=SWORD && (!AngelicCasting.ready(p) || role()!=GATE && p.level()!=level())) {discard();return;}
         if(joint!=null && !joint.valid()) {discard();return;}
+        if(role()>=REFLECT){RadiantSpells.tick(this,p);return;}
         if(role()==CHAINS || role()==SEAL) {
             Entity t=target();
             if(t==null && joint==null || t!=null && (!t.isAlive() || t.isSpectator() || t.isPassenger() || t.position().distanceToSqr(fixed)>16*16)) {discard();return;}
-            if(role()==SEAL && !Angels.pay(p,CelestialRules.sealUpkeep(size()))) {discard();return;}
+            if(role()==SEAL && !AngelicCasting.pay(p,CelestialRules.sealUpkeep(size()),power)) {discard();return;}
             if(t!=null)reassert();
         } else if(role()==GATE) PaladinOaths.tickGate(this,p);
         else if(role()==SKY) {
@@ -94,16 +118,16 @@ public final class CelestialEntity extends Entity {
                 for(LivingEntity t:level().getEntitiesOfClass(LivingEntity.class,new net.minecraft.world.phys.AABB(tear,tear).inflate(4),
                         e->e.isAlive() && !e.isSpectator() && e.distanceToSqr(tear)<=16
                             && (!(e instanceof net.minecraft.world.entity.player.Player other) || e==p || p.canHarmPlayer(other)))) {
-                    if(!p.isAlive() || !Angels.view(p).active())break;
-                    if(t.hurt(CelestialSpells.damage(p,"celestial_fire"),10))t.igniteForSeconds(4);
+                    if(isRemoved() || !AngelicCasting.ready(p))break;
+                    if(t.hurt(CelestialSpells.damage(p,"celestial_fire"),(float)(10*power)))t.igniteForSeconds(4);
                 }
             }
         } else if(role()==GROUNDS) {
-            if(!Angels.pay(p,15.0/20)) {discard();return;}
+            if(!AngelicCasting.pay(p,15.0/20,power)) {discard();return;}
             if(((long)age(0))%20==0) for(LivingEntity t:level().getEntitiesOfClass(LivingEntity.class,getBoundingBox().inflate(16),
                     e->e.isAlive() && e.distanceToSqr(position())<=256 && !CelestialSpells.aligned(p,e))) {
-                if(!p.isAlive() || !Angels.view(p).active())break;
-                if(Angels.canHit(p,t))t.hurt(CelestialSpells.damage(p,"celestial_fire"),4);
+                if(isRemoved() || !AngelicCasting.ready(p))break;
+                if(Angels.canHit(p,t))t.hurt(CelestialSpells.damage(p,"celestial_fire"),(float)(4*power));
             }
         } else if(role()==SWORD) {
             if(!(target() instanceof LivingEntity t) || !t.isAlive() || !t.hasEffect(CelestialSpells.DAMOCLES)) {discard();return;}
@@ -122,10 +146,12 @@ public final class CelestialEntity extends Entity {
         setPos(fixed);refreshDimensions();
     }
     @Override public void remove(RemovalReason reason) {
+        RadiantSpells.clearLight(this);
         if(joint!=null){joint.close();joint=null;}
         super.remove(reason);
     }
     @Override public void onRemovedFromLevel() {
+        RadiantSpells.clearLight(this);
         if(joint!=null){joint.close();joint=null;}
         super.onRemovedFromLevel();
     }

@@ -104,7 +104,7 @@ final class CelestialVisuals {
             PyraBeamVisual.sphere(out,pose,p,.25+.18*Math.sin(t*Math.PI),time+i,PyraFire.CORE,fade*.28);
         }
     }
-    private static void fireTube(VertexConsumer out,PoseStack.Pose pose,Vec3 from,Vec3 to,double radius,double time,double alpha){
+    static void fireTube(VertexConsumer out,PoseStack.Pose pose,Vec3 from,Vec3 to,double radius,double time,double alpha){
         Vec3 axis=to.subtract(from),forward=axis.normalize(),right=forward.cross(new Vec3(0,1,0));
         if(right.lengthSqr()<.001)right=new Vec3(1,0,0);right=right.normalize();Vec3 up=forward.cross(right).normalize();
         for(int shell=0;shell<3;shell++)for(int segment=0;segment<24;segment++)for(int side=0;side<12;side++){

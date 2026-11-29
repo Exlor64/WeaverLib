@@ -4,7 +4,6 @@ import dev.weaverlib.rune.AonDrawing;
 import dev.weaverlib.rune.AonDrawing.Point;
 import dev.weaverlib.rune.FocusSpell;
 import io.netty.buffer.ByteBuf;
-import io.netty.handler.codec.DecoderException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +25,7 @@ public record RuneCast(List<List<List<Point>>> glyphs, List<String> arguments) i
                 || arguments.stream().anyMatch(value -> value.getBytes(StandardCharsets.UTF_8).length > FocusSpell.MAX_ARGUMENT_BYTES)) {
             throw new IllegalArgumentException("Invalid rune arguments");
         }
+        if(pointCount(glyphs)>AonDrawing.MAX_TOTAL_POINTS)throw new IllegalArgumentException("Too much rune ink");
         arguments = List.copyOf(arguments);
         glyphs = glyphs.stream().map(AonDrawing::copyStrokes).toList();
     }
@@ -54,15 +54,18 @@ public record RuneCast(List<List<List<Point>>> glyphs, List<String> arguments) i
     private static RuneCast decode(ByteBuf buffer) {
         int glyphCount = buffer.readUnsignedByte();
         if (glyphCount < 1 || glyphCount > AonDrawing.MAX_GLYPHS) {
-            throw new DecoderException("Invalid rune glyph count");
+            throw new IllegalArgumentException("Invalid rune glyph count");
         }
         var glyphs = new ArrayList<List<List<Point>>>(glyphCount);
         var arguments = new ArrayList<String>(glyphCount);
+        int total=0;
         for (int index = 0; index < glyphCount; index++) {
-            glyphs.add(readGlyph(buffer));
+            var glyph=readGlyph(buffer);total+=glyph.stream().mapToInt(List::size).sum();
+            if(total>AonDrawing.MAX_TOTAL_POINTS)throw new IllegalArgumentException("Too much rune ink");
+            glyphs.add(glyph);
             int length = buffer.readUnsignedByte();
             if (length > FocusSpell.MAX_ARGUMENT_BYTES) {
-                throw new DecoderException("Rune arguments too long");
+                throw new IllegalArgumentException("Rune arguments too long");
             }
             arguments.add(buffer.readCharSequence(length, StandardCharsets.UTF_8).toString());
         }
@@ -72,13 +75,13 @@ public record RuneCast(List<List<List<Point>>> glyphs, List<String> arguments) i
     private static List<List<Point>> readGlyph(ByteBuf buffer) {
         int strokeCount = buffer.readUnsignedByte();
         if (strokeCount < 1 || strokeCount > AonDrawing.MAX_STROKES) {
-            throw new DecoderException("Invalid rune stroke count");
+            throw new IllegalArgumentException("Invalid rune stroke count");
         }
         var drawing = new ArrayList<List<Point>>(strokeCount);
         for (int index = 0; index < strokeCount; index++) {
             int pointCount = buffer.readUnsignedByte();
             if (pointCount < 2 || pointCount > AonDrawing.MAX_POINTS) {
-                throw new DecoderException("Invalid rune point count");
+                throw new IllegalArgumentException("Invalid rune point count");
             }
             var stroke = new ArrayList<Point>(pointCount);
             for (int point = 0; point < pointCount; point++) {
@@ -87,6 +90,10 @@ public record RuneCast(List<List<List<Point>>> glyphs, List<String> arguments) i
             drawing.add(stroke);
         }
         return drawing;
+    }
+
+    private static int pointCount(List<List<List<Point>>> glyphs) {
+        return glyphs.stream().flatMap(List::stream).mapToInt(List::size).sum();
     }
 
     @Override

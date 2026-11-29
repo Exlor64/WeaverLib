@@ -10,7 +10,7 @@ public final class AngelSpellRulesTest {
     }
     private static boolean near(double a,double b) { return Math.abs(a-b)<1e-9; }
     public static void run() {
-        int[] codes={1,4,3,9,12,10,2,24,18,5,19,17,15,7}, costs={15,25,20,15,35,8,40,100,75,40,200,60,150,60};
+        int[] codes={1,4,3,9,12,10,2,24,18,5,19,17,15,7,8,6,11,14,16,20,21,22,23,25}, costs={15,25,20,15,35,8,40,100,75,40,200,60,150,60,40,60,80,50,10,120,75,300,75,125};
         for(int rank=0;rank<=4;rank++) {
             int known=0;
             for(int sequence=-1;sequence<=27;sequence++) {
@@ -20,7 +20,7 @@ public final class AngelSpellRulesTest {
                 if(sequence>=0 && sequence<27 &&
                         (AngelSpellRules.spell(sequence,rank)>=0 || AngelForms.invocation(sequence,rank)>=0)) known++;
             }
-            check(known==(rank==1?1:rank==2?8:rank==3?17:0));
+            check(known==(rank==1?1:rank==2?8:rank==3?27:0));
         }
         for(int i=0;i<costs.length;i++) check(AngelSpellRules.cost(i)==costs[i]);
         check(AngelSpellRules.smiteDamage(1)==10);

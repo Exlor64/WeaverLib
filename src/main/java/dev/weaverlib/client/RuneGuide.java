@@ -15,6 +15,8 @@ final class RuneGuide {
     private final List<Template> learned = new ArrayList<>();
     private int selected;
     private boolean allRunes;
+    private java.util.Set<String> warpRunes=java.util.Set.of();
+    private List<Template> visibleLearned=List.of();
 
     RuneGuide(Path path, List<Template> catalog) {
         this.path = path;
@@ -26,6 +28,7 @@ final class RuneGuide {
         } catch (IOException error) {
             LOGGER.log(System.Logger.Level.WARNING, "Could not open the WeaverLib rune guide", error);
         }
+        rebuildVisible();
     }
 
     Template selected() {
@@ -49,13 +52,25 @@ final class RuneGuide {
     }
 
     private List<Template> visible() {
-        return allRunes ? catalog : learned;
+        return allRunes?catalog:visibleLearned;
+    }
+    private void rebuildVisible(){visibleLearned=learned.stream().filter(t->dev.weaverlib.spell.WarpComponentRules.required(t.id())==0 || warpRunes.contains(t.id())).toList();}
+
+    void setWarpRunes(List<String> ids) {
+        var next=java.util.Set.copyOf(ids);if(next.equals(warpRunes))return;
+        Template previous=selected();warpRunes=next;rebuildVisible();
+        selected=previous==null?0:Math.max(0,visible().indexOf(previous));
     }
 
     void learn(String id) {
-        if (id == null || !add(id)) {
-            return;
-        }
+        if(id!=null)learnAll(List.of(id));
+    }
+
+    void learnAll(Iterable<String> ids) {
+        boolean changed=false;
+        for(String id:ids)if(id!=null && add(id))changed=true;
+        if(!changed)return;
+        rebuildVisible();
         try {
             Files.createDirectories(path.getParent());
             Path pending = Files.createTempFile(path.getParent(), "runes-", ".tmp");

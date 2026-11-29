@@ -31,6 +31,16 @@ final class StrokeInk {
         return kept.stream().mapToObj(points::get).toList();
     }
 
+    static List<List<List<Point>>> packetInk(List<List<List<Point>>> glyphs) {
+        var reduced=glyphs.stream().map(g->g.stream().map(s->reduce(s,dev.weaverlib.rune.AonDrawing.MAX_POINTS)).toList()).toList();
+        int count=reduced.stream().flatMap(List::stream).mapToInt(List::size).sum();
+        int strokes=reduced.stream().mapToInt(List::size).sum();
+        int budget=dev.weaverlib.rune.AonDrawing.MAX_TOTAL_POINTS;
+        if(count<=budget)return reduced;
+        int extra=budget-2*strokes,totalExtra=count-2*strokes;
+        return reduced.stream().map(g->g.stream().map(s->reduce(s,2+(int)((long)(s.size()-2)*extra/totalExtra))).toList()).toList();
+    }
+
     private static void queueSplit(List<Point> points, PriorityQueue<Split> segments, int start, int end) {
         Point from = points.get(start);
         Point to = points.get(end);

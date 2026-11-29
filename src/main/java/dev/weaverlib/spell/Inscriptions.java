@@ -36,7 +36,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class Inscriptions {
-    public static final int FEE = 150;
+    public static final int FEE = (int)Math.ceil(150 * dev.weaverlib.angel.DivineItemRules.WEAVING_MULTIPLIER);
     private static final ChargeProfile BATTERY = new ChargeProfile(200, ChargeDisplay.NEVER);
     private static final DeferredRegister.DataComponents COMPONENTS =
         DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, WeaverLib.ID);
@@ -162,19 +162,26 @@ public final class Inscriptions {
         return stack.getCount() == 1 && inscription != null && id.equals(inscription.id());
     }
 
+    public static ItemStack find(ServerPlayer caster,UUID id) {
+        var inventory=caster.getInventory();
+        for(int i=0;i<inventory.getContainerSize();i++)if(matchesInscription(inventory.getItem(i),id))return inventory.getItem(i);
+        return WeaverLib.hasCurios()?CurioInscriptions.find(caster,stack->matchesInscription(stack,id)):ItemStack.EMPTY;
+    }
+
     public static boolean payContinuation(ServerPlayer caster, UUID id, float normalVis) {
-        var inventory = caster.getInventory();
-        for (int i = 0; i < inventory.getContainerSize(); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (matchesInscription(stack, id)) {
-                return RechargeAccess.spendVis(stack, get(stack).cost(normalVis));
-            }
-        }
-        if (!WeaverLib.hasCurios()) {
-            return false;
-        }
-        ItemStack curio = CurioInscriptions.find(caster, stack -> matchesInscription(stack, id));
-        return !curio.isEmpty() && RechargeAccess.spendVis(curio, get(curio).cost(normalVis));
+        return payContinuation(caster,id,normalVis,true);
+    }
+
+    public static boolean payContinuation(ServerPlayer caster, UUID id, float normalVis,boolean commit) {
+        if(!Float.isFinite(normalVis) || normalVis<0)return false;
+        ItemStack source=find(caster,id);
+        return !source.isEmpty() && (caster.isCreative() || continuationPayment(source,normalVis,commit));
+    }
+
+    private static boolean continuationPayment(ItemStack stack,float normalVis,boolean commit) {
+        if(!Float.isFinite(normalVis) || normalVis<0)return false;
+        int cost=get(stack).cost(normalVis);
+        return RechargeAccess.storedVis(stack)>=cost && (!commit || RechargeAccess.spendVis(stack,cost));
     }
 
     private static void addTooltip(ItemTooltipEvent event) {

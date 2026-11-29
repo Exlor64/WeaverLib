@@ -60,6 +60,7 @@ final class RuneCanvas extends Screen {
     private boolean guideEnabled;
     private boolean guideKeyHeld;
     private final RuneGuide guide;
+    private List<String> researchRunes=List.of();
     private final BitSet placedGlyphs = new BitSet();
     private RunePlacement placement;
     private List<List<Point>> placementPreview = List.of();
@@ -77,6 +78,14 @@ final class RuneCanvas extends Screen {
 
     void setAllRunes(boolean allRunes) {
         guide.setAllRunes(allRunes);
+    }
+
+    void syncResearchRunes(List<String> ids) {
+        if(!researchRunes.equals(ids)) {
+            guide.learnAll(ids);
+            guide.setWarpRunes(ids);
+            researchRunes=List.copyOf(ids);
+        }
     }
 
     void setCanvasKey(InputConstants.Key canvasKey) {
@@ -251,7 +260,7 @@ final class RuneCanvas extends Screen {
             for (int i = 0; i < drawing.size(); i++) {
                 settings.add(encodeArguments(arguments.getOrDefault(i, Map.of())));
             }
-            var encodedInk = drawing.stream().map(RuneCanvas::recognitionInk).toList();
+            var encodedInk = StrokeInk.packetInk(drawing);
             PacketDistributor.sendToServer(new RuneCast(encodedInk, settings));
         }
         onClose();
@@ -390,7 +399,13 @@ final class RuneCanvas extends Screen {
         String name = recognizedName(recognitionInk(latest), number);
         runeStatus = name == null
             ? Component.translatable("weaverlib.rune_unrecognized", number).withColor(0xFFFFA6A6)
-            : Component.translatable("weaverlib.rune_recognized", number, name).withColor(0xFFA1E5BE);
+            : Component.translatable("weaverlib.rune_recognized", number, runeLabel(name)).withColor(0xFFA1E5BE);
+    }
+
+    private static Component runeLabel(String id) {
+        var part=FocusComponent.named(id);
+        return part!=null && dev.weaverlib.spell.WarpComponentRules.required(id)>0
+            ?Component.translatable(SpellPart.nameKey(part.key())):Component.literal(id);
     }
 
     private String recognizedName(List<List<Point>> ink, int number) {
@@ -546,7 +561,7 @@ final class RuneCanvas extends Screen {
         Component guideTitle = !guideEnabled
             ? Component.translatable("weaverlib.guide_off")
             : selected == null ? Component.translatable("weaverlib.guide_empty")
-                : Component.translatable("weaverlib.guide_active", selected.id());
+                : Component.translatable("weaverlib.guide_active", runeLabel(selected.id()));
         drawPageText(graphics, guideTitle, guideCenter, guideHeadingY, size);
         if (selected != null && !traceEffect) {
             int preview = Math.max(24, size * 2 / 5);

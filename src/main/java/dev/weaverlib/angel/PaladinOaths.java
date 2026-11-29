@@ -29,10 +29,11 @@ final class PaladinOaths {
     static boolean paladin(Entity e) {return e.getTags().contains("paladin") || e.getType().is(PALADINS);}
     static UUID lord(Entity e) {return e.getPersistentData().hasUUID(LORD)?e.getPersistentData().getUUID(LORD):null;}
     static void cast(ServerPlayer caster) {
-        Entity aimed=CelestialSpells.aim(caster,32,e->e instanceof ServerPlayer && paladin(e));
+        Entity aimed=CelestialSpells.aim(caster,32*AngelicCasting.power(caster),e->e instanceof ServerPlayer && paladin(e));
         if(aimed instanceof ServerPlayer paladin && lord(paladin)==null) {
-            if(!AngelFuel.pay(caster,40,false))return;
-            UUID nonce=OFFERS.offer(caster.getUUID(),paladin.getUUID(),caster.server.getTickCount());
+            if(!AngelicCasting.canPay(caster,40))return;
+            UUID nonce=OFFERS.offer(caster.getUUID(),paladin.getUUID(),caster.server.getTickCount(),AngelicCasting.power(caster));
+            DivineScroll.offer(nonce,caster);
             var accept=Component.literal("[Accept oath]").withStyle(Style.EMPTY.withColor(ChatFormatting.GOLD)
                 .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/weaveroath accept "+nonce)));
             var decline=Component.literal("[Decline]").withStyle(Style.EMPTY.withColor(ChatFormatting.GRAY)
@@ -44,7 +45,7 @@ final class PaladinOaths {
         }
         var bound=caster.server.getPlayerList().getPlayers().stream().filter(p->p.isAlive() && paladin(p) && caster.getUUID().equals(lord(p)) && !p.isPassenger()).toList();
         if(bound.isEmpty()) {CelestialSpells.message(caster,"You have no online paladins bound to your service.");return;}
-        if(!AngelFuel.pay(caster,40,false))return;
+        if(!AngelicCasting.canPay(caster,40))return;
         var gates=new java.util.ArrayList<CelestialEntity>();
         for(ServerPlayer p:bound) {
             Vec3 forward=Vec3.directionFromRotation(0,p.getYRot());
@@ -59,7 +60,7 @@ final class PaladinOaths {
         for(var gate:gates)if(!((net.minecraft.server.level.ServerLevel)gate.level()).addFreshEntity(gate)){
             for(var added:gates)added.discard();return;
         }
-        if(!Angels.pay(caster,40)){for(var gate:gates)gate.discard();return;}
+        if(!AngelicCasting.pay(caster,40)){for(var gate:gates)gate.discard();return;}
         for(var gate:gates){
             for(var old:CelestialSpells.ACTIVE.stream().filter(e->e.role()==CelestialEntity.GATE && e.target()==gate.target()).toList())old.discard();
             CelestialSpells.ACTIVE.add(gate);
@@ -105,11 +106,14 @@ final class PaladinOaths {
         try{nonce=UUID.fromString(token);}catch(IllegalArgumentException invalid){return 0;}
         var offer=OFFERS.claim(nonce,paladin.getUUID(),paladin.server.getTickCount());
         if(offer==null){paladin.sendSystemMessage(Component.literal("That oath offer is no longer available."));return 0;}
-        if(!accept){paladin.sendSystemMessage(Component.literal("You decline the oath."));return 1;}
+        if(!accept){DivineScroll.claimOffer(nonce);paladin.sendSystemMessage(Component.literal("You decline the oath."));return 1;}
         ServerPlayer lord=paladin.server.getPlayerList().getPlayer(offer.lord());
-        if(lord==null || !lord.isAlive() || !paladin.isAlive() || !Angels.view(lord).active() || Angels.view(lord).rank()<3 || !paladin(paladin)
-                || lord(paladin)!=null || lord.level()!=paladin.level() || lord.distanceToSqr(paladin)>32*32 || paladin.server.getTickCount()>offer.until())return 0;
-        if(!Angels.pay(lord,40)){paladin.sendSystemMessage(Component.literal("Your angel cannot fulfill the oath right now."));return 0;}
+        var scroll=DivineScroll.claimOffer(nonce);
+        if(lord==null || !lord.isAlive() || !paladin.isAlive() || (scroll==null && (!AngelicCasting.ready(lord) || Angels.view(lord).rank()<3)) || !paladin(paladin)
+                || lord(paladin)!=null || lord.level()!=paladin.level() || lord.distanceToSqr(paladin)>Math.pow(32*offer.power(),2) || paladin.server.getTickCount()>offer.until())return 0;
+        boolean paid=DivineScroll.with(lord,scroll,true,()->AngelicCasting.pay(lord,40,offer.power()));
+        if(!paid){paladin.sendSystemMessage(Component.literal("Your angel cannot fulfill the oath right now."));return 0;}
+        Angels.data(lord).putInt("LastInvocation",3);
         paladin.getPersistentData().putUUID(LORD,lord.getUUID());
         paladin.sendSystemMessage(Component.literal("You swear yourself to "+lord.getName().getString()+". Use /weaveroath renounce to leave their service."));
         lord.sendSystemMessage(Component.literal(paladin.getName().getString()+" has accepted your oath."));

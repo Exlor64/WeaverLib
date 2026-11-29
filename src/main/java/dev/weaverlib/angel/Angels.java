@@ -1,6 +1,7 @@
 package dev.weaverlib.angel;
 
 import dev.weaverlib.WeaverLib;
+import dev.weaverlib.PaladinRestrictions;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -60,11 +61,6 @@ public final class Angels {
         ResourceLocation.fromNamespaceAndPath(WeaverLib.ID, "angel_flight");
     public static final double SLOW_SPEED = .03;
     private static final double MELEE_RANGE = 3.2 * 1.25;
-    // Retain the old item ID so worlds containing a Sun Stone still load cleanly.
-    private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(WeaverLib.ID);
-    static {
-        ITEMS.registerSimpleItem("sun_stone");
-    }
     private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
         DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, WeaverLib.ID);
 
@@ -136,8 +132,9 @@ public final class Angels {
     public static void register(IEventBus bus, net.neoforged.fml.ModContainer container) {
         AngelFuel.register(container);
         ATTACHMENTS.register(bus);
-        ITEMS.register(bus);
+        AngelItems.register(bus);
         AngelProgress.register(bus);
+        AngelAwakening.register();
         RetributionCombat.register(bus);
         CelestialSpells.register(bus);
         NeoForge.EVENT_BUS.addListener(Angels::tick);
@@ -156,6 +153,11 @@ public final class Angels {
 
     public static View view(Player player) {
         return player.getExistingData(VIEW).orElse(View.HUMAN);
+    }
+
+    public static boolean transformed(Player player) {
+        if(player instanceof ServerPlayer p)return p.getExistingData(SESSION).map(s->s.active).orElse(false);
+        return view(player).active();
     }
 
     public static boolean inferno(Player player) {
@@ -233,10 +235,11 @@ public final class Angels {
     }
 
     public static boolean awaken(ServerPlayer player) {
-        int completed = AngelProgress.advancements(player);
-        if (completed < AngelLevels.ENTRY) {
-            player.sendSystemMessage(Component.translatable("weaverlib.angel.entry_requirement",
-                completed, AngelLevels.ENTRY));
+        if(!PaladinRestrictions.allow(player,true))return false;
+        int points = AngelProgress.points(player);
+        if (points < AngelLevels.ENTRY) {
+            player.sendSystemMessage(Component.literal("Becoming an angel requires "+AngelLevels.ENTRY
+                +" angel progression points. You have "+points+"."));
             return false;
         }
         if (rank(player) > 0) {
@@ -255,25 +258,38 @@ public final class Angels {
     }
 
     public static void handle(ServerPlayer player, AngelAction action) {
+        if(action.action()==AngelAction.ATTACK && !transformed(player) && player.isAlive() && !player.isSpectator()
+                && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger() && player.hasEffect(RadiantSpells.HURRICANE)) {
+            var scroll=DivineScroll.effect(player,"hurricane");
+            if(scroll!=null){var state=session(player);long tick=player.serverLevel().getGameTime();if(tick>=state.nextAttack){state.nextAttack=tick+12;DivineScroll.run(player,scroll,()->RadiantSpells.hurricaneMelee(player));}return;}
+        }
+        if(!PaladinRestrictions.allow(player,true)){enforcePaladin(player);return;}
         if (rank(player) == 0 || !player.isAlive() || player.isSpectator()) {
             return;
         }
         var session = session(player);
         long now = player.serverLevel().getGameTime();
         switch (action.action()) {
-            case AngelAction.INVOKE -> {
-                if (now < session.nextInvoke || action.sequence() < 0 || action.sequence() > 26) return;
+            case AngelAction.INVOKE, AngelAction.RECAST -> {
+                int sequence=action.action()==AngelAction.RECAST?data(player).getInt("LastInvocation")-1:action.sequence();
+                // RECAST expresses the client's shortcut intent. Crouch movement packets can lag
+                // behind this request, especially in flight; ordinary cast admission still applies.
+                if(action.action()==AngelAction.RECAST && sequence<0){player.displayClientMessage(Component.translatable("weaverlib.angel.no_last_spell"),true);return;}
+                if (now < session.nextInvoke || sequence < 0 || sequence > 26) return;
                 session.nextInvoke = now + 10;
-                int code = action.sequence();
+                int code = sequence;
                 for (int i = 0; i < 3; i++, code /= 3) {
                     if (code % 3 >= rank(player)) return;
                 }
-                int form = AngelForms.invocation(action.sequence(), rank(player));
+                int form = AngelForms.invocation(sequence, rank(player));
                 if (form < 0) {
-                    int spell = AngelSpellRules.spell(action.sequence(), rank(player));
+                    int spell = AngelSpellRules.spell(sequence, rank(player));
                     if (spell < 0) player.displayClientMessage(Component.translatable("weaverlib.angel.unwritten"), true);
-                    else if (!session.active) player.displayClientMessage(Component.translatable("weaverlib.angel.need_form"), true);
-                    else AngelSpells.cast(player, session.spells, spell, now);
+                    else {
+                        if(DivineScroll.capture(player,sequence,spell)){sync(player);return;}
+                        session.level=player.serverLevel();
+                        if(DivineScroll.cast(player, session.spells, spell, now,action.action()==AngelAction.RECAST))data(player).putInt("LastInvocation",sequence+1);
+                    }
                     sync(player);
                     return;
                 }
@@ -342,6 +358,7 @@ public final class Angels {
     }
 
     private static void transform(ServerPlayer player, int form) {
+        if(!PaladinRestrictions.allow(player,true))return;
         boolean fire = form == AngelForms.INFERNO;
         boolean mundane = form == AngelForms.RETRIBUTION;
         boolean sunlight = sun(player);
@@ -408,6 +425,7 @@ public final class Angels {
         boolean wasActive = s != null && s.active;
         if (s != null) {
             s.active = false;
+            s.level = null;
             s.fast = false;
             s.defendUntil = 0;
             s.dash = AngelDash.NONE;
@@ -439,7 +457,7 @@ public final class Angels {
     }
 
     private static boolean canUseWings(ServerPlayer player) {
-        return session(player).active && player.getMainHandItem().isEmpty()
+        return !PaladinRestrictions.blocked(player) && session(player).active && player.getMainHandItem().isEmpty()
             && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger();
     }
 
@@ -562,7 +580,19 @@ public final class Angels {
 
     private static void attack(ServerPlayer player, long now) {
         var s = session(player);
+        if(!s.active && AngelicCasting.ready(player) && RadiantSpells.hurricane(player)
+                && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger()) {
+            if(now<s.nextAttack || !AngelicCasting.pay(player,5,RadiantSpells.hurricanePower(player)))return;
+            s.nextAttack=now+12;RadiantSpells.hurricaneMelee(player);return;
+        }
         if (!canUseWings(player) || now < s.nextAttack || s.defendUntil >= now || s.charge.started() >= 0) return;
+        if (RadiantSpells.hurricane(player) && !s.fast) {
+            if (!DivineScroll.hasEffectSource(player,"hurricane") && !pay(player,5)) return;
+            s.nextAttack=now+12;s.swing=now;s.wing=player.getRandom().nextInt(rank(player)*2);
+            s.meleeAt=now+4;s.meleeUsed=now;
+            player.serverLevel().playSound(null,player,SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.PLAYERS,1.5F,.5F);
+            return;
+        }
         if (retribution(player) && !s.fast) {
             if (RetributionCombat.attack(player, now) && !player.getAbilities().flying) s.meleeUsed = now;
             return;
@@ -628,11 +658,17 @@ public final class Angels {
     private static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var s = player.getExistingData(SESSION).orElse(null);
+        boolean formActive=s!=null && s.active;
+        AngelItems.regenerate(player,formActive,sun(player),CelestialSpells.rechargeBonus(player));
         if (s == null || !s.active) {
+            if(s!=null && s.level!=null) {
+                if(!AngelicCasting.ready(player) || s.level!=player.serverLevel())revert(player);
+                else AngelSpells.tick(player,s.spells,player.serverLevel().getGameTime());
+            }
             if (player.tickCount % 20 == 0) sync(player);
             return;
         }
-        if (!player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
+        if (PaladinRestrictions.blocked(player) || !player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
                 || rank(player) < (retribution(player) ? 3 : inferno(player) ? 2 : 1)) {
             revert(player);
             return;
@@ -647,9 +683,8 @@ public final class Angels {
         }
         float desiredFlight=(float)((inferno(player)?.05:SLOW_SPEED)*CelestialSpells.flightScale(player));
         if(Math.abs(player.getAbilities().getFlyingSpeed()-desiredFlight)>.00001){player.getAbilities().setFlyingSpeed(desiredFlight);player.onUpdateAbilities();}
-        boolean tear = CelestialSpells.recharging(player);
-        boolean sunlight = sun(player) || tear;
-        if (sunlight) setEnergy(player, energy(player) + AngelEnergy.sunlightPerSecond(rank(player)) * (tear ? 2 : 1) / 20);
+        double tear = CelestialSpells.rechargeBonus(player);
+        boolean sunlight = sun(player) || tear>0;
         if (!pay(player, upkeep(player, player.getAbilities().flying, s.fast))) {
             revert(player);
             return;
@@ -701,7 +736,7 @@ public final class Angels {
         }
         if (s.meleeAt != 0 && now >= s.meleeAt) {
             s.meleeAt = 0;
-            if (canUseWings(player) && !s.fast && !player.getAbilities().flying) melee(player);
+            if (canUseWings(player) && !s.fast && (!player.getAbilities().flying || RadiantSpells.hurricane(player))) melee(player);
         }
         // Damage callbacks can end the form and clear its projectiles during an impact.
         var pending = List.copyOf(s.feathers);
@@ -730,6 +765,7 @@ public final class Angels {
     }
 
     private static void melee(ServerPlayer player) {
+        if(RadiantSpells.hurricane(player)){RadiantSpells.hurricaneMelee(player);return;}
         Vec3 origin = player.getEyePosition();
         Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
         for (LivingEntity target : player.serverLevel().getEntitiesOfClass(LivingEntity.class,
@@ -883,14 +919,15 @@ public final class Angels {
 
     private static boolean canDefend(ServerPlayer player) {
         var s = player.getExistingData(SESSION).orElse(null);
-        return s != null && s.active && s.defendUntil >= player.serverLevel().getGameTime() && canUseWings(player);
+        return !PaladinRestrictions.blocked(player) && s != null && s.active && s.defendUntil >= player.serverLevel().getGameTime() && canUseWings(player);
     }
 
     static void sync(ServerPlayer player) {
         var s = player.getExistingData(SESSION).orElse(null);
-        boolean active = s != null && s.active;
+        boolean blocked=PaladinRestrictions.blocked(player);
+        boolean active = !blocked && s != null && s.active;
         long now = player.serverLevel().getGameTime();
-        View next = new View(rank(player), (int) Math.round(energy(player) * 100), active,
+        View next = new View(blocked?0:rank(player), blocked?0:(int) Math.round(energy(player) * 100), active,
             active && s.fast, active && s.defendUntil >= now && now >= s.shieldDisabledUntil,
             s == null ? 0 : s.wing, s == null ? 0 : s.swing, active ? s.dash.until() : 0);
         if (!next.equals(view(player))) player.setData(VIEW, next);
@@ -942,6 +979,7 @@ public final class Angels {
     }
 
     private static int setStage(ServerPlayer player, int stage) {
+        if(!PaladinRestrictions.allow(player,true))return 0;
         var saved = data(player);
         int previous = rank(player);
         double reserve = energy(player);
@@ -956,13 +994,14 @@ public final class Angels {
     }
 
     private static int automaticStage(ServerPlayer player) {
+        if(!PaladinRestrictions.allow(player,true))return 0;
         var saved = data(player);
         if (saved.contains("StageOverride")) {
             int previous = saved.getInt("StageSavedRank");
             double reserve = energy(player);
             saved.remove("StageOverride");
             saved.remove("StageSavedRank");
-            int natural = previous > 0 || AngelProgress.advancements(player) >= AngelLevels.ENTRY
+            int natural = previous > 0 || AngelProgress.points(player) >= AngelLevels.ENTRY
                 ? Math.max(previous, AngelLevels.rankAt(AngelProgress.points(player))) : 0;
             if (natural == 0) revert(player);
             saved.putInt("Rank", natural);
@@ -971,6 +1010,12 @@ public final class Angels {
         }
         player.sendSystemMessage(Component.translatable("weaverlib.angel.stage_auto"));
         return 1;
+    }
+
+    public static void enforcePaladin(ServerPlayer player) {
+        var current=player.getExistingData(SESSION).orElse(null);
+        if((current!=null && (current.active || current.spells.healing>=0 || !current.spells.waves.isEmpty())) || data(player).getBoolean("FlightGranted"))revert(player);
+        else sync(player);
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack>
@@ -994,6 +1039,7 @@ public final class Angels {
     private static void commands(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("weaverangel")
             .then(stageCommands())
+            .then(AngelProgress.commands())
             .then(Commands.literal("status").executes(ctx -> {
                 AngelProgress.status(ctx.getSource().getPlayerOrException());
                 return 1;

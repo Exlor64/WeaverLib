@@ -88,8 +88,19 @@ public record FocusComponent(String word, String incantation, SpellPartKind kind
             "35,22 28,15 21,16 15,23 17,33 27,40 59,73 59,83 65,89 74,90 81,85 82,78 87,72 88,65 83,59 75,58 71,61 42,30 42,22 39,19 35,22");
         addPart(WeaverLib.ID, SpellPartKind.EFFECT, "erase", "dele",
             "20,75 20,58 61,16 82,37 44,75 20,75", "24,54 45,75", "48,85 86,85");
+        addPart(WeaverLib.ID, SpellPartKind.MODIFIER, "channel", "canalis",
+            "33,17 10,17:14,49 13,82:34,82", "67,17 89,17:86,49 87,82:66,82",
+            "50,23 50,76", "40,65 50,76 60,65");
         addPart(WeaverLib.ID, SpellPartKind.EFFECT, "halt", "siste",
             "28,16 28,82", "64,16 64,82");
+        addPart(WeaverLib.ID, SpellPartKind.EFFECT, "mark", "vestigium",
+            "24,32 18,10:49,12 82,13:78,42 77,67:53,66 27,65:24,32",
+            "50,30 50,84 34,72", "39,44 61,44");
+        addPart(WeaverLib.ID, SpellPartKind.EFFECT, "recall", "revocatio",
+            "79,18 48,18 48,37 22,37 22,76 77,76", "71,43 55,43 55,63 35,63", "44,53 35,63 45,72");
+        addPart(WeaverLib.ID, SpellPartKind.EFFECT, "accelerate", "chronurgia",
+            "40,17 13,19:17,49 20,81:52,84 84,83:83,49 82,30:65,27",
+            "49,31 49,55 69,64", "64,12 64,27 79,24", "28,47 11,55 27,63");
     }
 
     private static final Map<String, FocusComponent> INCANTATIONS = COMPONENTS.values().stream()
@@ -255,29 +266,5 @@ public record FocusComponent(String word, String incantation, SpellPartKind kind
         COMPONENTS.put(word, new FocusComponent(word, incantation, kind, key, template));
     }
 
-    private static List<Point> stroke(String path) {
-        var points = new ArrayList<Point>();
-        for (String segment : path.split(" ")) {
-            String[] pair = segment.split(":");
-            if (pair.length == 1) {
-                points.add(point(pair[0]));
-                continue;
-            }
-            Point start = points.getLast();
-            Point control = point(pair[0]);
-            Point end = point(pair[1]);
-            for (int step = 1; step <= 8; step++) {
-                double t = step / 8.0;
-                double rest = 1 - t;
-                points.add(new Point(rest * rest * start.x() + 2 * rest * t * control.x() + t * t * end.x(),
-                    rest * rest * start.y() + 2 * rest * t * control.y() + t * t * end.y()));
-            }
-        }
-        return List.copyOf(points);
-    }
-
-    private static Point point(String pair) {
-        String[] coordinates = pair.split(",");
-        return new Point(Integer.parseInt(coordinates[0]) / 100.0, Integer.parseInt(coordinates[1]) / 100.0);
-    }
+    private static List<Point> stroke(String path){return RunePaths.stroke(path);}
 }

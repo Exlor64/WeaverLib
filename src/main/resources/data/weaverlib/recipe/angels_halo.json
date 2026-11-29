@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "S S",
+    " S "
+  ],
+  "key": {
+    "S": {
+      "item": "weaverlib:sun_stone"
+    }
+  },
+  "result": {
+    "id": "weaverlib:angels_halo",
+    "count": 1
+  }
+}

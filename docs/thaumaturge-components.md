@@ -1,6 +1,6 @@
 # Thaumaturge components in WeaverLib
 
-This reference covers the player-facing spell parts in Thaumaturge 1.1.0. WeaverLib runs the original spell behaviors, sounds, particles, carriers and continuations. Research, aspect discoveries and native compatibility checks apply. Each cast uses the native Vis quote and the caster's local aura. The casting budget matches the Greater Focus. The canvas and chat accept up to eight drawn or spoken parts in one spell.
+This reference covers the player-facing spell parts in Thaumaturge 1.1.0. WeaverLib runs the original spell behaviors, sounds, particles, carriers and continuations. Research, aspect discoveries and native compatibility checks apply. Each cast uses the native Vis quote and the caster's local aura. The casting budget matches the Greater Focus: 75 complexity, depth 14, four branches and four repeats. The canvas and chat accept up to 64 drawn or spoken parts in one spell. Inscribe occupies one drawn slot. Successful native casts follow the native cooldown, including Quicken's reductions below one second. Creative players do not spend Vis; research, access and source-item requirements still apply.
 
 ## Using the components
 
@@ -8,7 +8,7 @@ This reference covers the player-facing spell parts in Thaumaturge 1.1.0. Weaver
 - **Runes.** Hold the canvas key, draw the effect near the center, then put the remaining parts clockwise from twelve o’clock. Press **Tab** between complete glyphs. **G** toggles the guide, and the scroll wheel browses runes while it is open. Release the canvas key to cast.
 - **Arguments.** For words, append `[key=value,key=value]` directly to the part name, with no spaces inside the brackets. For a drawn part, press **R** after completing its strokes. Use **↑/↓** to pick a setting and **←/→** to change it. Press **R** again to return to drawing. The editor uses the settings provided by the installed Thaumaturge registries.
 - **Defaults.** Omitted arguments use Thaumaturge's defaults. In words, `nihil` can be supplied for a named field, such as `fulgor[range=nihil]`. A standalone **Null** rune or `nihil` word can also be included and is skipped. Heal and Imbue default to Self. Other effects default to Touch. An explicit delivery takes precedence.
-- **Order.** Each delivery, modifier or ordinary flow wraps the preceding effect or subspell. Put a modifier after the part whose behavior it should influence. Branch combines the two preceding subspells into a fork. A delivery added after Branch feeds both branches. Relay, Delay and Sieve operate before the subspell they wrap. WeaverLib launches instant casts on chat submit or canvas release.
+- **Order.** Each delivery, modifier or ordinary flow wraps the preceding effect or subspell. Put a modifier after the part whose behavior it should influence. Branch combines the two preceding subspells into a fork. A delivery added after Branch feeds both branches. Relay, Delay and Sieve operate before the subspell they wrap. WeaverLib launches instant casts on chat submit or canvas release, unless Timed Channel selects sustained or charged casting for the complete spell.
 - **Equipment.** Plan uses the area controls on a held Thaumaturge caster. Exchange uses the remembered block on a held caster and follows Thaumaturge's block exchange rules. Other spells use the environment's Vis without requiring a focus item.
 
 | Example | Result |
@@ -116,11 +116,41 @@ These components are available to drawn runes and spoken incantations. They use 
 | --- | --- | --- | --- |
 | `leap` | `salta` | Pushes a living target along its current look direction, including up or down. Defaults to Self. Each prior Leap in the caster’s current airborne streak adds 3 Vis to the next activation. Landing resets the surcharge. | `strength` 1–4, default **1**. |
 | `eternal` | `aeternum` | Runs its wrapped subspell immediately, then repeats it at the same power on the original targets. Each pulse charges the wrapped subspell's Vis cost from the caster's current chunk, with a minimum of 1 Vis. | `interval` 10–100 ticks, step 10, default **20** (one second). |
-| `halt` | `siste` | Stops an active or pending Eternal loop. Alone, Halt targets you, costs no Vis, and works during cooldown. Add a delivery to use it on another player at the regular cast cost. | None. |
+| `channel` | `canalis` | Selects timed sustained casting for the whole spell, or a single charged release. Follows the caster's current aim. | `duration` 1–10 seconds, default **3**; `mode` **sustained** (0), charged (1). |
+| `halt` | `siste` | Stops an active or pending Eternal loop or timed channel. Alone, Halt targets you, costs no Vis, and works during cooldown. Add a delivery to use it on another player at the regular cast cost. | None. |
 
 Each player can sustain one Eternal loop. A new Eternal cast replaces the previous one. Damage to the caster, death, logout, changing dimension, a casting lock, lost targets, or insufficient Vis can stop the loop. Halt prevents future Eternal pulses. Projectiles and effects that already fired follow their normal behavior.
+
+Efficient's cost context is retained when quoting Eternal pulses, including when Efficient wraps Eternal. Its captured power reduction is applied once. Pulses still quote only the repeating continuation and inherited cost modifiers; the original delivery is not recast.
+
+### Timed Channel
+
+Draw two curved vertical brackets, left then right, then a downward vertical stroke between them, followed by a small downward chevron at its tip. The guide shows the exact four strokes. Select the completed Channel rune and press **R** to choose seconds and mode. In spoken spells, `channel` and `canalis` are equivalent. The rune may occur anywhere in the part sequence; it sets the casting style for the whole compiled spell. Use only one, and do not combine it with Eternal.
+
+Sustained mode starts on canvas release or chat submission, uses native pulse intervals, and emits each pulse from your current position and aim. Each pulse pays its fraction of the native Vis quote, with the usual Weaver multiplier; its base power follows native channel scaling. The timer stops automatically. Charged mode waits for the configured time, then releases once at the native charge-scaled power and price. A duration too short to meet the native minimum charge cancels without payment. A small HUD shows the remaining time. Neither mode requires holding the canvas key afterward.
+
+Inscribed channels use their original item's battery for every payment and require that item to remain carried. A successful new spell replaces a timed channel. Halt, death, logout, changing dimension, insufficient fuel, a casting lock for rune channels, or the paladin tag stops future pulses/releases. Already emitted projectiles and delayed effects retain their normal behavior. Channel timers use game ticks, so server lag can stretch real elapsed seconds.
+
+```text
+incant ignis fulgor canalis[duration=5]
+incant ignis orbis canalis[duration=3,mode=charged]
+incant siste
+```
 
 - `incant salta` pushes you along your own look direction.
 - `incant cura aeternum[interval=40] ego` sustains Heal on yourself every two seconds.
 - `incant siste` ends your loop.
 - `incant siste fulmen` attempts to end another player's loop by delivering Halt with Bolt.
+
+
+## Block-work payment bridge (0.2.43)
+
+Native Break, Ward, Exchange and the erosion actions in Earth and Terra/Perditio Burst spells ask for additional per-block Vis from a charged hotbar device. Weaver casting now routes those deferred fees to the spell's original payment source: local ambient Vis for runes/incantations (including the usual 3× multiplier), or the original inscribed item's battery (including its 1.5×/1.2× multiplier and whole-charge rounding). Batteries never fall back to ambient Vis or unrelated charged items. Native Thaumaturge focus casts retain their original payment path.
+
+Break uses its native hardness-based crack progression and Power setting; stone at Power 3 takes about five work ticks after delivery. Mining supplies an appropriate virtual pickaxe when the held item cannot harvest the block, preserves Silk Touch/Fortune, and posts normal block-break protection events. Negative-hardness blocks remain unbreakable. Work stops on death, disconnection, dimension change, casting lock, the paladin tag, changed blocks, missing original inscription, insufficient fuel or unloaded terrain. Block-placement protection events, replacement-item consumption and ward ownership/paired-block checks also remain in force.
+
+Plan still requires a held Thaumaturge caster to provide its area dimensions and shape. Exchange requires a caster with a remembered block and matching replacement blocks in inventory. The caster may be in either hand. These are selection requirements, rather than fuel requirements. Missing selection equipment is reported before the initial cast fee. Widen does not expand Break's block targets; use Plan for area mining. Mine is a proximity-trap delivery, and Harvest works on mature crops, rather than ordinary stone mining.
+
+No other native effect/delivery/modifier/flow implementation directly requests a hotbar Vis item in Thaumaturge 1.1.0. Other block effects retain their normal research, target, terrain and permission checks.
+
+In 0.2.44 the bridge executes only after native effect-event approval. It no longer cancels successful effects as an implementation detail, so other listeners observe normal cancellation semantics.

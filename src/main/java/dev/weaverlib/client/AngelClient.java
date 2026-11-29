@@ -27,12 +27,14 @@ final class AngelClient {
         GLFW.GLFW_KEY_V, "key.categories.weaverlib");
     private final AngelVisuals visuals = new AngelVisuals();
     private boolean wasSprint;
+    private boolean wheelHeld;
     private boolean defending;
     private boolean dashing;
     private float guardPose;
 
     AngelClient(IEventBus bus) {
         bus.addListener(this::keys);
+        bus.addListener(DivineItemVisuals::setup);
         bus.addListener(this::layers);
         bus.addListener(this::renderers);
         bus.addListener(PyraFire::shaders);
@@ -60,6 +62,7 @@ final class AngelClient {
             if (e.getSkin(skin) instanceof PlayerRenderer renderer) {
                 renderer.addLayer(new AngelWings(renderer));
                 renderer.addLayer(new AngelShackles(renderer));
+                renderer.addLayer(new DivineItemVisuals(renderer));
             }
         }
     }
@@ -67,11 +70,13 @@ final class AngelClient {
     private void click(InputEvent.InteractionKeyMappingTriggered e) {
         var client = Minecraft.getInstance();
         var player = client.player;
-        if (client.screen != null || player == null || !player.isAlive() || !Angels.view(player).active()
+        if (client.screen != null || player == null || !player.isAlive() || (!Angels.view(player).active() && !(e.isAttack() && dev.weaverlib.angel.RadiantSpells.hurricane(player)))
                 || !player.getMainHandItem().isEmpty()) return;
         if(e.isAttack() && client.hitResult instanceof net.minecraft.world.phys.EntityHitResult anchorHit
                 && anchorHit.getEntity() instanceof dev.weaverlib.angel.CelestialEntity anchor
                 && anchor.role()==dev.weaverlib.angel.CelestialEntity.CHAINS)return;
+        if(e.isUseItem() && (dev.weaverlib.angel.DivineScroll.get(player.getMainHandItem())!=null
+                || dev.weaverlib.angel.DivineScroll.get(player.getOffhandItem())!=null))return;
         // A bound angel must retain ordinary weapon/punch attacks against the restraint entity.
         if (e.isAttack() && client.hitResult instanceof net.minecraft.world.phys.EntityHitResult hit
                 && hit.getEntity() instanceof dev.weaverlib.angel.ChainBinding chain && chain.owner() != player) return;
@@ -94,13 +99,21 @@ final class AngelClient {
         var player = client.player;
         boolean ready = player != null && player.isAlive() && !player.isSpectator()
             && client.getConnection() != null && client.isWindowActive();
-        while (wheel.consumeClick()) {
-            if (ready && client.screen == null && Angels.view(player).rank() > 0) {
-                client.setScreen(new AngelWheel());
-            } else if (client.screen instanceof AngelWheel) {
-                client.setScreen(null);
-            }
+        boolean held=held(client);
+        while(wheel.consumeClick()) { /* Physical edge state also works while a Screen owns keyboard focus. */ }
+        boolean wheelOpen=client.screen instanceof AngelWheel;
+        boolean crouching=ready && (client.options.keyShift.isDown() || player.isShiftKeyDown()
+            || held(client,client.options.keyShift));
+        var action=AngelKeyInput.action(ready && Angels.view(player).rank()>0,held,wheelHeld,crouching,
+            wheelOpen,client.screen!=null && !wheelOpen);
+        if(action==AngelKeyInput.Action.RECAST) {
+            if(wheelOpen)client.setScreen(null);
+            send(AngelAction.RECAST);
+        } else if(action==AngelKeyInput.Action.OPEN) {
+            client.setScreen(new AngelWheel(this::held));
         }
+        wheelHeld=held;
+        if(client.screen instanceof AngelWheel && (!ready || !held))client.setScreen(null);
         if (!ready) {
             if (client.getConnection() != null) {
                 if (dashing) send(AngelAction.STOP_DASH);
@@ -140,6 +153,20 @@ final class AngelClient {
             Angels.accelerate(player, Angels.view(player).spin() > player.level().getGameTime());
         }
     }
+
+    private boolean held(Minecraft client) {
+        return held(client,wheel);
+    }
+    private boolean held(Minecraft client,KeyMapping binding) {
+        if(!client.isWindowActive())return false;
+        var key=binding.getKey();
+        if(key.getType()==InputConstants.Type.MOUSE)
+            return GLFW.glfwGetMouseButton(client.getWindow().getWindow(),key.getValue())==GLFW.GLFW_PRESS;
+        if(key.getType()==InputConstants.Type.KEYSYM)
+            return key.getValue()>=0 && InputConstants.isKeyDown(client.getWindow().getWindow(),key.getValue());
+        return binding.isDown();
+    }
+    private boolean held(){return held(Minecraft.getInstance());}
 
     private void hands(RenderHandEvent event) {
         var player = Minecraft.getInstance().player;
@@ -182,8 +209,8 @@ final class AngelClient {
                 if (aerialPyra && strike >= 0) joints = PyraWingMotion.slash(joints, strike);
                 joints = AngelWingMotion.growing(joints, growth);
                 if (mundane) RetributionWings.geometry(buffer, poses.last(), joints, event.getPackedLight());
-                else if (pass == 0) AngelWings.geometry(buffer, poses, joints, fire);
-                else if (pass == 1) AngelWings.glowGeometry(buffer, poses, joints, fire);
+                else if (pass == 0) AngelWings.geometry(buffer, poses, joints, fire, pattern);
+                else if (pass == 1) AngelWings.glowGeometry(buffer, poses, joints, fire, pattern);
                 else {
                     PyraWings.geometry(buffer, poses, joints, time, pattern);
                     PyraWingFire.capture(player, poses, joints, pattern, pair, side, true);

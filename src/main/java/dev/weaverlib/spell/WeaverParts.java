@@ -25,6 +25,14 @@ public final class WeaverParts {
         ETERNAL = BEHAVIORS.register("eternal", () -> new SpellBehaviorType<>(SpellPartKind.MODIFIER, MapCodec.unit(new Eternal())));
     private static final DeferredHolder<SpellBehaviorType<?>, SpellBehaviorType<Halt>>
         HALT = BEHAVIORS.register("halt", () -> new SpellBehaviorType<>(SpellPartKind.EFFECT, MapCodec.unit(new Halt())));
+    private static final DeferredHolder<SpellBehaviorType<?>,SpellBehaviorType<Channel>> CHANNEL=
+        BEHAVIORS.register("channel",()->new SpellBehaviorType<>(SpellPartKind.MODIFIER,MapCodec.unit(new Channel())));
+    private static final DeferredHolder<SpellBehaviorType<?>,SpellBehaviorType<Mark>> MARK=
+        BEHAVIORS.register("mark",()->new SpellBehaviorType<>(SpellPartKind.EFFECT,MapCodec.unit(new Mark())));
+    private static final DeferredHolder<SpellBehaviorType<?>,SpellBehaviorType<Recall>> RECALL=
+        BEHAVIORS.register("recall",()->new SpellBehaviorType<>(SpellPartKind.EFFECT,MapCodec.unit(new Recall())));
+    private static final DeferredHolder<SpellBehaviorType<?>,SpellBehaviorType<Accelerate>> ACCELERATE=
+        BEHAVIORS.register("accelerate",()->new SpellBehaviorType<>(SpellPartKind.EFFECT,MapCodec.unit(new Accelerate())));
 
     private WeaverParts() {}
 
@@ -32,6 +40,9 @@ public final class WeaverParts {
         BEHAVIORS.register(modBus);
         EternalSpells.register(modBus);
         LeapVis.register(modBus);
+        WovenBlockEffects.register();
+        ChannelSpells.register(modBus);
+        Chronurgy.register();
     }
 
     private static final class Leap extends AbstractEffectBehavior {
@@ -70,6 +81,12 @@ public final class WeaverParts {
         }
     }
 
+    private record Channel() implements SpellBehavior {
+        @Override public SpellBehaviorType<?> type(){return CHANNEL.get();}
+        @Override public void execute(CastContext ctx,List<SpellTarget> targets){ctx.proceed(targets);}
+        @Override public boolean standalone(){return false;}
+    }
+
     private static final class Halt extends AbstractEffectBehavior {
         @Override
         public SpellBehaviorType<?> type() {
@@ -78,9 +95,24 @@ public final class WeaverParts {
 
         @Override
         protected void apply(CastContext ctx, SpellTarget target, float power, int index) {
-            if (target.entity().orElse(null) instanceof ServerPlayer player && EternalSpells.halt(player)) {
+            if (target.entity().orElse(null) instanceof ServerPlayer player && (EternalSpells.halt(player) | ChannelSpells.halt(player))) {
                 ctx.fx().impact(ctx.part().fx(), player.getBoundingBox().getCenter(), ctx.color());
             }
         }
+    }
+
+    private static final class Mark extends AbstractEffectBehavior {
+        @Override public SpellBehaviorType<?> type(){return MARK.get();}
+        @Override protected boolean widens(){return false;}
+        @Override protected void apply(CastContext ctx,SpellTarget target,float power,int index){SpatialSpells.mark(ctx,target,index);}
+    }
+    private static final class Recall extends AbstractEffectBehavior {
+        @Override public SpellBehaviorType<?> type(){return RECALL.get();}
+        @Override protected void apply(CastContext ctx,SpellTarget target,float power,int index){SpatialSpells.recall(ctx,target);}
+    }
+    private static final class Accelerate extends AbstractEffectBehavior {
+        @Override public SpellBehaviorType<?> type(){return ACCELERATE.get();}
+        @Override protected boolean widens(){return false;}
+        @Override protected void apply(CastContext ctx,SpellTarget target,float power,int index){Chronurgy.apply(ctx,target,power);}
     }
 }

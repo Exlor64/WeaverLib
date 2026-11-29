@@ -61,6 +61,32 @@ public final class ShackleChainRulesTest {
         }
         require(ShackleChainPhysics.outsideCapsule(new Point(1, .5, 0), a, b, .2).equals(new Point(1, .5, 0)),
             "Collision displaced an outside node");
+        // Walking wrists/ankles and low hovering must drag instead of launching a loose end upward.
+        for(double[] setup:new double[][]{{.22,.85},{.17,.30},{.22,1.0},{.17,.65}}) {
+            var chain=new ShackleChainPhysics(setup[0]);
+            final int[] calls={0};
+            ShackleChainPhysics.Collision contact=(p,r)->{calls[0]++;return ground.project(p,r);};
+            Point old=null;double lastHeight=0;
+            for(int tick=0;tick<=240;tick++) {
+                Point cuff=new Point(tick*.12,setup[1]+.035*Math.sin(tick*.7),0);
+                chain.advance(tick,cuff,ZERO,contact);
+                Point tip=chain.point(6);
+                if(tick>40){
+                    require(tip.y()<cuff.y()+.05,"Walking/hover chain flipped above cuff");
+                    require(tip.subtract(old).length()<.35,"Walking/hover chain snapped between ticks");
+                    lastHeight+=tip.y();
+                }
+                int count=calls[0];
+                for(int render=0;render<12;render++) {
+                    chain.advance(tick,cuff,ZERO,contact);
+                    require(chain.sample(6,render/12.0).finite(),"Invalid interpolated chain");
+                }
+                require(calls[0]==count,"Extra render passes repeated collision physics");
+                old=tip;
+            }
+            require(lastHeight/200<.12,"Low-hover/walking tail did not settle along floor: "+lastHeight/200);
+            require(calls[0]<=240*4*6*3,"Collision work exceeded fixed solver budget: "+calls[0]);
+        }
         System.out.println("Passed " + checks + " shackle chain physics checks.");
     }
     public static void main(String[] args) { run(); }

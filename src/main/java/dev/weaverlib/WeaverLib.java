@@ -67,6 +67,9 @@ public final class WeaverLib {
 
     public WeaverLib(IEventBus modBus, ModContainer container) {
         WarpUnlock.register(modBus, container);
+        ResearchRunes.register(modBus);
+        WarpComponents.register();
+        PaladinRestrictions.register();
         WeaverParts.register(modBus);
         Inscriptions.register(modBus);
         Angels.register(modBus, container);
@@ -102,7 +105,10 @@ public final class WeaverLib {
             return false;
         }
 
-        if (!WarpUnlock.check(caster, false)) {
+        boolean stopping = words.length == 2 && FocusComponent.spoken(words[1].strip()) == FocusComponent.named("halt")
+            && (EternalSpells.isSustaining(caster) || dev.weaverlib.spell.ChannelSpells.active(caster));
+        if(!stopping && !PaladinRestrictions.allow(caster,true))return true;
+        if (!stopping && !WarpUnlock.check(caster, false)) {
             if (words.length != 2 || !isRealIncantation(caster, words[1])) {
                 return false;
             }
@@ -187,7 +193,7 @@ public final class WeaverLib {
     }
 
     private void registerPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("10");
+        var registrar = event.registrar("15");
         registrar.playToServer(AngelAction.TYPE, AngelAction.CODEC, (action, context) -> {
             if (context.player() instanceof ServerPlayer player) Angels.handle(player, action);
         });
@@ -205,7 +211,7 @@ public final class WeaverLib {
         });
         registrar.playToServer(RuneCast.TYPE, RuneCast.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
-                if (EternalSpells.isSustaining(player) && isStandaloneHalt(payload)) {
+                if ((EternalSpells.isSustaining(player) || dev.weaverlib.spell.ChannelSpells.active(player)) && isStandaloneHalt(payload)) {
                     castHalt(player);
                     return;
                 }
@@ -265,8 +271,12 @@ public final class WeaverLib {
     }
 
     private static void castHalt(ServerPlayer player) {
-        if (!player.isAlive() || player.isSpectator() || !EternalSpells.isSustaining(player)
-                || !WarpUnlock.check(player, false)) {
+        if (!player.isAlive() || player.isSpectator() || !(EternalSpells.isSustaining(player) || dev.weaverlib.spell.ChannelSpells.active(player))) {
+            return;
+        }
+        if(PaladinRestrictions.blocked(player)) {
+            EternalSpells.halt(player);
+            dev.weaverlib.spell.ChannelSpells.halt(player);
             return;
         }
         var halt = FocusComponent.named("halt").key();
@@ -377,7 +387,7 @@ public final class WeaverLib {
 
     private static void castInscription(ServerPlayer player, ItemStack stack) {
         var inscription = Inscriptions.get(stack);
-        if (inscription == null || stack.getCount() != 1 || !beginAttempt(player, false)) {
+        if (inscription == null || stack.getCount() != 1 || !beginAttempt(player, false, true)) {
             return;
         }
         inscription.spell().ifLeft(spell -> castFocus(player, spell, stack))
@@ -385,6 +395,11 @@ public final class WeaverLib {
     }
 
     private static boolean beginAttempt(ServerPlayer player, boolean checkWarp) {
+        return beginAttempt(player,checkWarp,false);
+    }
+
+    private static boolean beginAttempt(ServerPlayer player, boolean checkWarp, boolean inscribed) {
+        if(!inscribed && !PaladinRestrictions.allow(player,true))return false;
         int now = player.serverLevel().getServer().getTickCount();
         Integer until = NEXT_ATTEMPT.get(player.getUUID());
         if (!player.isAlive() || player.isSpectator() || (until != null && now - until < 0)) {
@@ -395,7 +410,13 @@ public final class WeaverLib {
     }
 
     private static SpellSummary analyze(ServerPlayer player, Spell spell) {
-        var summary = Spells.analyze(spell, RUNE_FOCUS_LIMITS, player.registryAccess(), player);
+        return analyze(player,spell,false);
+    }
+
+    private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed) {
+        if(!WarpComponents.check(player,spell,inscribed,true))return null;
+        // The stored spell supplies the knowledge. Revalidate its graph without requiring the holder's research.
+        var summary = Spells.analyze(spell, RUNE_FOCUS_LIMITS, player.registryAccess(), inscribed?null:player);
         if (summary.valid()) {
             return summary;
         }
@@ -409,7 +430,7 @@ public final class WeaverLib {
             message(player, "focus_cooldown");
             return;
         }
-        var summary = analyze(player, spell);
+        var summary = analyze(player, spell, Inscriptions.get(source)!=null);
         if (summary == null) {
             return;
         }
@@ -427,6 +448,12 @@ public final class WeaverLib {
             return;
         }
 
+        if(dev.weaverlib.spell.ChannelSpells.marked(spell)) {
+            dev.weaverlib.spell.ChannelSpells.start(player,spell,source,summary);
+            NEXT_ATTEMPT.put(player.getUUID(),player.serverLevel().getServer().getTickCount()+1);
+            return;
+        }
+
         var pre = SpellEngine.firePre(player, source, spell, 1, summary.vis());
         if (pre.isCanceled() || !Float.isFinite(pre.visCost()) || !Float.isFinite(pre.power())
                 || pre.visCost() < 0 || pre.power() <= 0) {
@@ -437,14 +464,20 @@ public final class WeaverLib {
         }
 
         int now = player.serverLevel().getServer().getTickCount();
-        NEXT_ATTEMPT.put(player.getUUID(), now + Math.max(20, summary.cooldown()));
+        NEXT_ATTEMPT.put(player.getUUID(), now + dev.weaverlib.spell.ChannelRules.cooldown(summary.cooldown()));
         CasterManager.setCooldown(player, summary.cooldown());
+        dev.weaverlib.spell.ChannelSpells.clear(player);
         WarpCasting.execute(player, source, spell, pre.power());
     }
 
     // Returns the Vis paid, or a negative value if the payment failed.
     private static float payCast(ServerPlayer player, ItemStack source, float normalCost) {
+        if (!Float.isFinite(normalCost) || normalCost < 0) return -1;
         var inscription = Inscriptions.get(source);
+        if (player.isCreative()) {
+            if (inscription == null) WarpCasting.addCastingWarp(player);
+            return 0;
+        }
         if (inscription == null) {
             float cost = WarpCasting.runeVisCost(normalCost);
             if (!payAmbient(player, cost)) {
@@ -462,11 +495,11 @@ public final class WeaverLib {
     }
 
     private static boolean payAmbient(ServerPlayer player, float cost) {
-        if (!Float.isFinite(cost)) {
+        if (!Float.isFinite(cost) || cost < 0) {
             message(player, "insufficient_vis", cost);
             return false;
         }
-        if (cost > 0) {
+        if (cost > 0 && !player.isCreative()) {
             try (Transaction payment = Transaction.openRoot()) {
                 float drained = AuraHelper.drainVis(player.serverLevel(), player.blockPosition(), cost, payment);
                 if (!(drained >= cost)) {
@@ -513,6 +546,7 @@ public final class WeaverLib {
             return false;
         }
 
+        dev.weaverlib.spell.ChannelSpells.clear(player);
         for (LivingEntity target : targets) {
             switch (spell.effect()) {
                 case LUX -> target.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, duration, 0, false, false));

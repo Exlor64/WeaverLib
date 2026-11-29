@@ -6,6 +6,7 @@ import dev.weaverlib.CastInscription;
 import dev.weaverlib.CastCurioInscription;
 import dev.weaverlib.WeaverLib;
 import dev.weaverlib.WarpUnlock;
+import dev.weaverlib.ResearchRunes;
 import dev.weaverlib.spell.Inscriptions;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -46,6 +47,22 @@ public final class WeaverClient {
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::useInscription);
         NeoForge.EVENT_BUS.addListener(this::onLogout);
+        NeoForge.EVENT_BUS.addListener(this::channelHud);
+    }
+
+    private void channelHud(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
+        var client=Minecraft.getInstance();
+        if(client.player==null || client.level==null || client.options.hideGui)return;
+        var view=dev.weaverlib.spell.ChannelSpells.view(client.player);if(!view.active())return;
+        long left=Math.max(0,view.ends()-client.level.getGameTime());
+        var text=net.minecraft.network.chat.Component.translatable(view.charged()?"weaverlib.channel_hud_charge":"weaverlib.channel_hud",
+            String.format(java.util.Locale.ROOT,"%.1f",left/20.0));
+        var g=event.getGuiGraphics();int x=g.guiWidth()/2,y=g.guiHeight()-86;
+        int width=Math.max(110,client.font.width(text)+8);
+        g.fill(x-width/2-3,y-3,x+width/2+3,y+16,0xB01E1429);
+        g.drawCenteredString(client.font,text,x,y,0xFFE1BCFF);
+        g.fill(x-width/2,y+12,x+width/2,y+14,0xFF4C395A);
+        g.fill(x-width/2,y+12,x-width/2+(int)(width*Math.clamp(left/(double)Math.max(1,view.ends()-view.started()),0,1)),y+14,0xFFC87CFF);
     }
 
     private void registerKeys(RegisterKeyMappingsEvent event) {
@@ -79,6 +96,13 @@ public final class WeaverClient {
 
     private void tick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
+        if(client.player!=null && client.level!=null) {
+            var research=ResearchRunes.learned(client.player);
+            if(!research.isEmpty()) {
+                prepareCanvas(client);
+            }
+            if(canvas!=null)canvas.syncResearchRunes(research);
+        }
         while (castCurio.consumeClick()) {
             if (client.player != null && client.player.isAlive() && !client.player.isSpectator()
                     && client.isWindowActive() && client.screen == null && client.getConnection() != null) {
@@ -97,14 +121,16 @@ public final class WeaverClient {
         while (scribing.consumeClick()) {
             if (canOpen && scribing.isDown() && client.isWindowActive()
                     && client.level != null && client.screen == null) {
-                if (canvas == null) {
-                    canvas = new RuneCanvas(client.gameDirectory.toPath().resolve("weaverlib")
-                        .resolve("rune-guides").resolve(client.player.getUUID() + ".txt"));
-                }
+                prepareCanvas(client);
                 canvas.setAllRunes(WarpUnlock.hasAllRunes(client.player));
                 canvas.setCanvasKey(scribing.getKey());
                 client.setScreen(canvas);
             }
         }
+    }
+
+    private void prepareCanvas(Minecraft client) {
+        if(canvas==null)canvas=new RuneCanvas(client.gameDirectory.toPath().resolve("weaverlib")
+            .resolve("rune-guides").resolve(client.player.getUUID()+".txt"));
     }
 }

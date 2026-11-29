@@ -83,6 +83,38 @@ public final class SableBindings {
             };
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) { warn(unavailable);return null; }
     }
+    /** A finite impulse at the struck edge disturbs translation and rotation without replacing body velocity. */
+    public static void gust(ServerPlayer player,double range) {gust(player,range,1);}
+    public static void gust(ServerPlayer player,double range,double strength) {
+        if(!ModList.get().isLoaded("sable"))return;
+        try {
+            Object container=Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer")
+                .getMethod("getContainer",net.minecraft.server.level.ServerLevel.class).invoke(null,player.serverLevel());
+            if(container==null)return;
+            Object system=Class.forName("dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem")
+                .getMethod("get",net.minecraft.world.level.Level.class).invoke(null,player.serverLevel());
+            if(system==null)return;
+            Vec3 origin=global(player.level(),player.getEyePosition()),forward=player.getLookAngle();
+            AABB reach=new AABB(origin,origin).inflate(range);
+            for(Object body:(Iterable<?>)call(container,"getAllSubLevels")) {
+                if((boolean)call(body,"isRemoved"))continue;
+                Object box=call(body,"boundingBox");
+                AABB bounds=new AABB(number(box,"minX"),number(box,"minY"),number(box,"minZ"),number(box,"maxX"),number(box,"maxY"),number(box,"maxZ"));
+                Vec3 delta=bounds.getCenter().subtract(origin);
+                if(!reach.intersects(bounds) || delta.normalize().dot(forward)<0)continue;
+                double mass=number(call(body,"getMassTracker"),"getMass");
+                if(!Double.isFinite(mass) || mass<=0)continue;
+                Vec3 point=new Vec3(Math.clamp(origin.x,bounds.minX,bounds.maxX),Math.clamp(origin.y,bounds.minY,bounds.maxY),Math.clamp(origin.z,bounds.minZ,bounds.maxZ));
+                Vector3d local=new Vector3d(point.x,point.y,point.z);
+                Object pose=call(body,"logicalPose");
+                call(pose,"transformPositionInverse",local);
+                Vec3 force=forward.scale(Math.min(100000,mass*2.5)*strength).add(0,Math.min(20000,mass*.4)*strength,0);
+                Vector3d impulse=new Vector3d(force.x,force.y,force.z);
+                call(pose,"transformNormalInverse",impulse);
+                call(call(system,"getPipeline"),"applyImpulse",body,local,impulse);
+            }
+        }catch(ReflectiveOperationException | LinkageError | RuntimeException unavailable){warn(unavailable);}
+    }
     private static double number(Object object, String name) throws ReflectiveOperationException { return ((Number)call(object,name)).doubleValue(); }
     private static Object call(Object object, String name, Object... args) throws ReflectiveOperationException {
         outer: for (Method m : object.getClass().getMethods()) {

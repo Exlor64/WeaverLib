@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "charge=0": {
+      "model": "weaverlib:block/sunstone_0"
+    },
+    "charge=1": {
+      "model": "weaverlib:block/sunstone_1"
+    },
+    "charge=2": {
+      "model": "weaverlib:block/sunstone_2"
+    },
+    "charge=3": {
+      "model": "weaverlib:block/sunstone_3"
+    },
+    "charge=4": {
+      "model": "weaverlib:block/sunstone_4"
+    }
+  }
+}
