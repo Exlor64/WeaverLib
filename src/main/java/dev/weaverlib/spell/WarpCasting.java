@@ -18,7 +18,6 @@ import net.minecraft.world.item.ItemStack;
 public final class WarpCasting {
     private static final float RUNE_VIS_MULTIPLIER = 3 * (float)dev.weaverlib.angel.DivineItemRules.WEAVING_MULTIPLIER;
     private static final int TEMPORARY_WARP_LIMIT = 100;
-    private static final int CAST_WARP = 1;
     private static final int INSCRIPTION_WARP = 20;
     private static final ResourceLocation VIS_MULTIPLIER =
         ResourceLocation.fromNamespaceAndPath(WeaverLib.ID, "warp_vis_multiplier");
@@ -30,8 +29,8 @@ public final class WarpCasting {
         return dev.weaverlib.angel.DivineItemRules.runeCost(normalVis);
     }
 
-    public static void addCastingWarp(ServerPlayer player) {
-        addTemporaryWarp(player, CAST_WARP);
+    public static void addCastingWarp(ServerPlayer player, int complexity) {
+        addTemporaryWarp(player, WarpPenaltyRules.temporaryGain(complexity));
     }
 
     public static void addInscriptionWarp(ServerPlayer player) {

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.weaverlib'
-version = '0.2.49'
+version = '0.2.50'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
@@ -76,6 +76,14 @@ tasks.named('check') {
     dependsOn tasks.named('researchEventRegistrationTest')
     dependsOn tasks.named('blockWorkRegistrationTest')
     dependsOn tasks.named('chronurgyRegistrationTest')
+    dependsOn tasks.named('warpPenaltyRulesTest')
+}
+
+tasks.register('warpPenaltyRulesTest', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    javaLauncher = javaToolchains.launcherFor { languageVersion = java.toolchain.languageVersion }
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.weaverlib.spell.WarpPenaltyRulesTest'
 }
 
 tasks.register('chronurgyRegistrationTest', JavaExec) {

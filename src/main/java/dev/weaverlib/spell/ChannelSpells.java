@@ -101,7 +101,7 @@ public final class ChannelSpells {
         if(!pay(p,s.source,pre.visCost())) {
             fail(p,s.source==null?"weaverlib.eternal_no_vis":"weaverlib.inscription_eternal_no_vis");return false;
         }
-        if(s.source==null && !s.warpAwarded){WarpCasting.addCastingWarp(p);s.warpAwarded=true;}
+        if(s.source==null && !s.warpAwarded){WarpCasting.addCastingWarp(p,s.summary.complexity());s.warpAwarded=true;}
         s.emitting=true;
         try{WarpCasting.execute(p,source,spell,pre.power());}finally{s.emitting=false;}
         return p.getExistingData(SESSION).orElse(null)==s;

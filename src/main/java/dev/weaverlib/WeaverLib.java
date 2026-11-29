@@ -28,6 +28,7 @@ import dev.weaverlib.spell.InscribedSpell;
 import dev.weaverlib.spell.Inscriptions;
 import dev.weaverlib.spell.WeaverParts;
 import dev.weaverlib.spell.WarpCasting;
+import dev.weaverlib.spell.WarpPenalty;
 import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
@@ -67,6 +68,7 @@ public final class WeaverLib {
 
     public WeaverLib(IEventBus modBus, ModContainer container) {
         WarpUnlock.register(modBus, container);
+        WarpPenalty.register();
         ResearchRunes.register(modBus);
         WarpComponents.register();
         PaladinRestrictions.register();
@@ -285,7 +287,7 @@ public final class WeaverLib {
         }
         Spell spell = Spell.empty().withRoot(SpellNode.of(Spell.ORIGIN).then(SpellNode.of(halt)));
         var pre = SpellEngine.firePre(player, ItemStack.EMPTY, spell, 1, 0);
-        if (!pre.isCanceled() && payCast(player, ItemStack.EMPTY, 0) >= 0) {
+        if (!pre.isCanceled() && payCast(player, ItemStack.EMPTY, 0, 0) >= 0) {
             SpellEngine.execute(player, ItemStack.EMPTY, spell,
                 List.of(SpellTarget.entity(player, player.getLookAngle())), 1);
         }
@@ -459,7 +461,7 @@ public final class WeaverLib {
                 || pre.visCost() < 0 || pre.power() <= 0) {
             return;
         }
-        if (payCast(player, source, pre.visCost()) < 0) {
+        if (payCast(player, source, pre.visCost(), summary.complexity()) < 0) {
             return;
         }
 
@@ -471,11 +473,11 @@ public final class WeaverLib {
     }
 
     // Returns the Vis paid, or a negative value if the payment failed.
-    private static float payCast(ServerPlayer player, ItemStack source, float normalCost) {
+    private static float payCast(ServerPlayer player, ItemStack source, float normalCost, int complexity) {
         if (!Float.isFinite(normalCost) || normalCost < 0) return -1;
         var inscription = Inscriptions.get(source);
         if (player.isCreative()) {
-            if (inscription == null) WarpCasting.addCastingWarp(player);
+            if (inscription == null && complexity > 0) WarpCasting.addCastingWarp(player, complexity);
             return 0;
         }
         if (inscription == null) {
@@ -483,7 +485,7 @@ public final class WeaverLib {
             if (!payAmbient(player, cost)) {
                 return -1;
             }
-            WarpCasting.addCastingWarp(player);
+            if (complexity > 0) WarpCasting.addCastingWarp(player, complexity);
             return cost;
         }
         int cost = inscription.cost(normalCost);
@@ -541,7 +543,8 @@ public final class WeaverLib {
 
         int cost = (int) Math.ceil(spell.effect().cost() * (spell.surge() ? 1.5 : 1))
             * targets.size() + (spell.pulse() ? 2 : 0);
-        float paid = payCast(player, source, cost);
+        int complexity = 1 + (spell.pulse() ? 1 : 0) + (spell.gaze() ? 1 : 0) + (spell.surge() ? 1 : 0);
+        float paid = payCast(player, source, cost, complexity);
         if (paid < 0) {
             return false;
         }

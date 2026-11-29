@@ -187,7 +187,17 @@ Personal soul scales maximum health, attack damage, movement speed, attack speed
 Unwritten angel combinations: **DRD, DRR, PDR, PPR, PRP, RDR, RPD, RPP, RPR, RRP**.
 
 
-## Current release: 0.2.41
+## Current release: 0.2.50
+
+Recovered source for 0.2.49 is preserved from the original development workspace and matches the delivered JAR byte-for-byte by SHA-256. This recovery release retains those features and adds complexity-scaled Temporary Warp plus the approved Warp penalties.
+
+Each successful direct rune or incantation cast gains `ceil(complexity / 10)` Temporary Warp, from 1 to 8 at the native Greater Focus maximum of 75 complexity. Channeled spells gain Warp once, on their first successful pulse. An inscription activation does not generate additional Warp; binding an inscription keeps its existing fixed gain of 20.
+
+Warp's stat score is `Normal Warp × 100 + Temporary Warp`; Permanent Warp does not contribute. Maximum health and armor each receive a multiplicative reduction of **0.25% per score point**, capped at **80%**. For example, 2 Normal plus 30 Temporary Warp gives 230 points and reduces both stats by 57.5%; the cap begins at 320 points. The rule suite checks the conversion and gain boundaries. These effects still need in-game validation in a NeoForge pack.
+
+Install matching **0.2.50** on the server and clients. Release archives omit README files.
+
+## Recovered release notes: 0.2.41
 
 All 27 angel invocation combinations are implemented, including Reflective Shield, Hurricane Wings, Vis Sink, Flaming Barricade, Holy Light, Holy Armor, Solar Gateway, Divine Boon, Divine Curse and Retributive Smite.
 
