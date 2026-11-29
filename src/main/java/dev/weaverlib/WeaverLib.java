@@ -75,6 +75,7 @@ public final class WeaverLib {
         WeaverParts.register(modBus);
         Inscriptions.register(modBus);
         Angels.register(modBus, container);
+        dev.weaverlib.essentia.EssentiaInfusion.register(modBus);
         if (hasGoety()) {
             SoulIntegrity.register(modBus);
             GoetyCasting.register(modBus);
@@ -199,6 +200,12 @@ public final class WeaverLib {
         registrar.playToServer(AngelAction.TYPE, AngelAction.CODEC, (action, context) -> {
             if (context.player() instanceof ServerPlayer player) Angels.handle(player, action);
         });
+        registrar.playToServer(dev.weaverlib.essentia.EssentiaFormAction.TYPE,
+            dev.weaverlib.essentia.EssentiaFormAction.CODEC, (action, context) -> {
+                if (context.player() instanceof ServerPlayer player) {
+                    dev.weaverlib.essentia.EssentiaInfusion.handle(player, action);
+                }
+            });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());
         registrar.playToServer(CastInscription.TYPE, CastInscription.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {

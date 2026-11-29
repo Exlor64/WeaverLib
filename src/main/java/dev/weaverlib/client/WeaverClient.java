@@ -38,6 +38,7 @@ public final class WeaverClient {
     public WeaverClient(IEventBus modBus) {
         modBus.addListener(this::registerKeys);
         new AngelClient(modBus);
+        new EssentiaFormClient(modBus);
         if (WeaverLib.hasGoety()) {
             SoulVision vision = new SoulVision();
             modBus.addListener(vision::registerReload);
