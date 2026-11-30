@@ -70,7 +70,7 @@ public final class WeaverLib {
         WarpUnlock.register(modBus, container);
         WarpPenalty.register();
         ResearchRunes.register(modBus);
-        WarpComponents.register();
+        WarpComponents.register(modBus);
         PaladinRestrictions.register();
         WeaverParts.register(modBus);
         Inscriptions.register(modBus);

@@ -2,15 +2,15 @@
 
 Install 0.2.45 on the server and clients. This release keeps the angel progression commands, server-access rules, Seraphim rendering improvements and wrist adjustment. New spell behaviors/runes require protocol 14; 0.2.44 clients must update.
 
-| Component | Arcane name and incantation | Required Normal Warp |
+| Component | Arcane name and incantation | Normal Warp unlock |
 | --- | --- | --- |
 | Mark | Vestigium — `vestigium` | 5 |
 | Recall | Revocatio — `revocatio` | 5 |
 | Block acceleration | Chronurgia — `chronurgia` | 8 |
 
-English component names `mark`, `recall` and `accelerate` also work. Normal Warp is checked separately from the existing general weaving unlock. Temporary and Permanent Warp do not count toward these three component thresholds. Casting directly and creating an inscription require the threshold; an already inscribed item remains usable by any eligible holder under the existing inscription rules. Existing paladin/direct-weaving restrictions apply.
+English component names `mark`, `recall` and `accelerate` also work. Reaching the listed Normal Warp amount once permanently unlocks that component for the player. Temporary and Permanent Warp do not count toward these three unlock thresholds. After unlocking, casting directly, creating an inscription, and continuing an active spell do not check the player's current Normal Warp. The existing general weaving unlock still applies. An already inscribed item remains usable by any eligible holder under the existing inscription rules. Existing paladin/direct-weaving restrictions apply.
 
-The guide automatically reveals these runes when a weaver reaches their Normal Warp threshold. A small poll catches Warp changes within one second. If Normal Warp falls below a threshold, the guide hides that entry and direct casting is blocked again; the local drawing discovery is retained. The operator's all-runes preview can still show its shape but does not waive the casting requirement. The same checks run before payment, on delayed effect execution, before channel/Eternal pulse payments and during active rune-powered Chronurgia jobs.
+The guide reveals each rune after its Normal Warp unlock is reached. Unlocks and guide entries remain after Normal Warp falls below the threshold. The operator's all-runes preview can show a shape but does not unlock it. The saved unlock is checked before payment, delayed effect execution, channel/Eternal pulse payments, and during active rune-powered Chronurgia jobs; current Normal Warp is not rechecked.
 
 ## Vestigium and Revocatio
 

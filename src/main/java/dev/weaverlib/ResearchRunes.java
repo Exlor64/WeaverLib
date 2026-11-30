@@ -62,7 +62,9 @@ public final class ResearchRunes {
     private static void refresh(ServerPlayer player) {
         var before=learned(player);var unlocked=new LinkedHashSet<>(before);
         boolean weaving=WarpUnlock.check(player,false);
-        unlocked.removeIf(id->dev.weaverlib.spell.WarpComponentRules.required(id)>0 && (!weaving || !WarpComponents.available(player,id)));
+        // A Normal-Warp threshold unlocks these components permanently; only the general
+        // weaving lock can temporarily hide them from the learned rune list.
+        unlocked.removeIf(id->dev.weaverlib.spell.WarpComponentRules.required(id)>0 && !weaving);
         if(weaving) {
             unlocked.addAll(AccessRules.OUTSIDE_JOURNAL);
             if(WeaverLib.hasGoety())unlocked.add("osseous");

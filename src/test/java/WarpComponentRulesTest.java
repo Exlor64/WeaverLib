@@ -4,15 +4,17 @@ public final class WarpComponentRulesTest {
     private static int checks;
     private static void check(boolean value){checks++;if(!value)throw new AssertionError("Warp component check "+checks);}
     public static void run() {
+        var unlocked=java.util.List.of("mark","recall");
         for(int normal=-1;normal<=10;normal++) {
-            check(WarpComponentRules.available("mark",normal,false)==(normal>=5));
-            check(WarpComponentRules.available("recall",normal,false)==(normal>=5));
-            check(WarpComponentRules.available("accelerate",normal,false)==(normal>=8));
-            check(WarpComponentRules.available("mark",normal,true));
-            check(WarpComponentRules.available("recall",normal,true));
-            check(WarpComponentRules.available("accelerate",normal,true));
-            check(WarpComponentRules.available("heal",normal,false));
+            check(WarpComponentRules.qualifiesForUnlock("mark",normal)==(normal>=5));
+            check(WarpComponentRules.qualifiesForUnlock("recall",normal)==(normal>=5));
+            check(WarpComponentRules.qualifiesForUnlock("accelerate",normal)==(normal>=8));
         }
+        check(WarpComponentRules.available("mark",unlocked,false));
+        check(WarpComponentRules.available("recall",unlocked,false));
+        check(!WarpComponentRules.available("accelerate",unlocked,false));
+        check(WarpComponentRules.available("accelerate",unlocked,true));
+        check(WarpComponentRules.available("heal",unlocked,false));
         check(WarpComponentRules.duration(10,1)==200);
         check(WarpComponentRules.duration(30,4)==2400);
         check(WarpComponentRules.duration(Integer.MAX_VALUE,Float.MAX_VALUE)==2400);
@@ -38,7 +40,7 @@ public final class WarpComponentRulesTest {
         check(!WarpComponentRules.validMark(Double.NaN,64,0,0,0));
         check(!WarpComponentRules.validMark(30000001,64,0,0,0));
         check(!WarpComponentRules.validMark(0,64,0,Float.NaN,0));
-        System.out.println("Passed "+checks+" Normal-Warp gates, inscription exemptions, temporal budgets and mark validation checks.");
+        System.out.println("Passed "+checks+" Normal-Warp unlock, inscription exemption, temporal budget and mark validation checks.");
     }
     public static void main(String[] args){run();}
 }

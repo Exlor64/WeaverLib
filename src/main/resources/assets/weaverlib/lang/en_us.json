@@ -198,14 +198,13 @@
   "weaverlib.block_work_no_vis": "Block work stopped: not enough ambient Vis or charge in the original inscribed item.",
   "weaverlib.exchange_no_blocks": "Exchange needs replacement blocks in your inventory.",
   "spell.weaverlib.mark.name": "Vestigium",
-  "spell.weaverlib.mark.desc": "Marks a location for your Recall. Requires 5 Normal Warp to weave.",
+  "spell.weaverlib.mark.desc": "Marks a location for your Recall. Unlocks at 5 Normal Warp.",
   "spell.weaverlib.recall.name": "Revocatio",
-  "spell.weaverlib.recall.desc": "Sends a living target to your saved mark. Requires 5 Normal Warp to weave.",
+  "spell.weaverlib.recall.desc": "Sends a living target to your saved mark. Unlocks at 5 Normal Warp.",
   "spell.weaverlib.accelerate.name": "Chronurgia",
-  "spell.weaverlib.accelerate.desc": "Temporarily accelerates a block’s machine or random ticks. Requires 8 Normal Warp to weave.",
+  "spell.weaverlib.accelerate.desc": "Temporarily accelerates a block’s machine or random ticks. Unlocks at 8 Normal Warp.",
   "spell.weaverlib.chronurgia.seconds": "Duration (seconds)",
   "spell.weaverlib.chronurgia.rate": "Tick rate multiplier",
-  "weaverlib.component_warp_required": "This spell requires %s Normal Warp. You have %s.",
   "weaverlib.mark_set": "Vestigium bound at %s. A new mark replaces your previous one.",
   "weaverlib.recall_target": "Revocatio needs a living target that is awake and not carrying passengers or riding.",
   "weaverlib.recall_unmarked": "You have no valid Vestigium mark. Cast Vestigium first.",
@@ -260,5 +259,7 @@
   "weaverlib.essentia.aspect.victus": "Victus",
   "weaverlib.essentia.hud": "%s Form · %s · %s / 1000",
   "weaverlib.essentia.active": "Active",
-  "weaverlib.essentia.inactive": "Dormant"
+  "weaverlib.essentia.inactive": "Dormant",
+  "weaverlib.component_warp_unlock_required": "Reach %s Normal Warp once to unlock this component. Current Normal Warp: %s.",
+  "weaverlib.component_warp_unlocked": "Unlocked %s. You can cast it regardless of your current Normal Warp."
 }

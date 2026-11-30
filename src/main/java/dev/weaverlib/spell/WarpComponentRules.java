@@ -1,10 +1,17 @@
 package dev.weaverlib.spell;
 
+import java.util.Collection;
+
 /** Availability and bounded temporal scheduling, independent of the game runtime. */
 public final class WarpComponentRules {
     private WarpComponentRules() {}
     public static int required(String part){return switch(part){case "mark","recall"->5;case "accelerate"->8;default->0;};}
-    public static boolean available(String part,int normal,boolean inscribed){return inscribed || Math.max(0,normal)>=required(part);}
+    /** Whether the player has ever reached the threshold needed to unlock this component. */
+    public static boolean qualifiesForUnlock(String part,int normal){return required(part)==0 || Math.max(0,normal)>=required(part);}
+    /** Casting checks the saved unlock, not the player's current Normal Warp. */
+    public static boolean available(String part,Collection<String> unlocked,boolean inscribed){
+        return inscribed || required(part)==0 || unlocked.contains(part);
+    }
     public static int duration(int seconds,float multiplier) {
         if(!Float.isFinite(multiplier) || multiplier<=0)return 0;
         return (int)Math.clamp(Math.round(Math.clamp(seconds,1,30)*20.0*multiplier),1,2400);

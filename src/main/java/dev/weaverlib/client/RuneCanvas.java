@@ -83,7 +83,6 @@ final class RuneCanvas extends Screen {
     void syncResearchRunes(List<String> ids) {
         if(!researchRunes.equals(ids)) {
             guide.learnAll(ids);
-            guide.setWarpRunes(ids);
             researchRunes=List.copyOf(ids);
         }
     }

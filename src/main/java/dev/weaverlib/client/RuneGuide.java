@@ -15,7 +15,6 @@ final class RuneGuide {
     private final List<Template> learned = new ArrayList<>();
     private int selected;
     private boolean allRunes;
-    private java.util.Set<String> warpRunes=java.util.Set.of();
     private List<Template> visibleLearned=List.of();
 
     RuneGuide(Path path, List<Template> catalog) {
@@ -54,13 +53,7 @@ final class RuneGuide {
     private List<Template> visible() {
         return allRunes?catalog:visibleLearned;
     }
-    private void rebuildVisible(){visibleLearned=learned.stream().filter(t->dev.weaverlib.spell.WarpComponentRules.required(t.id())==0 || warpRunes.contains(t.id())).toList();}
-
-    void setWarpRunes(List<String> ids) {
-        var next=java.util.Set.copyOf(ids);if(next.equals(warpRunes))return;
-        Template previous=selected();warpRunes=next;rebuildVisible();
-        selected=previous==null?0:Math.max(0,visible().indexOf(previous));
-    }
+    private void rebuildVisible(){visibleLearned=List.copyOf(learned);}
 
     void learn(String id) {
         if(id!=null)learnAll(List.of(id));
