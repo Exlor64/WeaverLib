@@ -30,14 +30,14 @@ final class AngelSpellVisual {
         double fade = AngelWingMotion.smooth(Math.min(age / 3, (life - age) / 5));
         if (spell.effect() == AngelBurst.ANGEL_SMITE) {
             Vec3 bottom = spell.to().subtract(camera);
-            ring(out, pose, bottom.add(0, .04, 0), .5 + age * .065, .035, .7 * fade, 0xFFF2C6, time * .04);
+            ring(out, pose, bottom.add(0, .04, 0), .5 + age * .065, .035, .7 * fade, AngelPalette.color(0xFFF2C6,spell.tome()), time * .04);
             // Interrupted radial rays make the point of judgment readable at ground level.
             for (int i = 0; i < 12; i++) {
                 double angle = i * Math.TAU / 12 + time * .015;
                 Vec3 p = bottom.add(Math.cos(angle) * .4, .03, Math.sin(angle) * .4);
                 Vec3 q = bottom.add(Math.cos(angle) * 1.5, .03, Math.sin(angle) * 1.5);
                 Vec3 side = new Vec3(-Math.sin(angle), 0, Math.cos(angle)).scale(.02);
-                AngelMesh.quad(out, pose, 0xFFF4BC, (float)(fade*.8), (float)(fade*.8), 0, 0,
+                AngelMesh.quad(out, pose, AngelPalette.color(0xFFF4BC,spell.tome()), (float)(fade*.8), (float)(fade*.8), 0, 0,
                     p.subtract(side), p.add(side), q.add(side), q.subtract(side));
             }
         } else if (spell.effect() == AngelBurst.ANGEL_REPEL) {
@@ -48,18 +48,18 @@ final class AngelSpellVisual {
                     Vec3 p = sphereBand(center.add(0,.6,0), radius, a, tilt);
                     Vec3 q = sphereBand(center.add(0,.6,0), radius, b, tilt);
                     Vec3 side = p.subtract(center.add(0,.6,0)).normalize().scale(.035);
-                    AngelMesh.quad(out, pose, 0xFFF1BE, (float)(fade*.65), (float)(fade*.65), 0, 0,
+                    AngelMesh.quad(out, pose, AngelPalette.color(0xFFF1BE,spell.tome()), (float)(fade*.65), (float)(fade*.65), 0, 0,
                         p.subtract(side), p.add(side), q.add(side), q.subtract(side));
                 }
             }
         } else if (spell.effect() == AngelBurst.ANGEL_HEALING) {
             double pulse = .6 + .4 * Math.cos(age * Math.TAU / 20);
-            ring(out, pose, center.add(0, .035, 0), 3, .035, fade * pulse * .35, 0xFFE6A8, time * .012);
+            ring(out, pose, center.add(0, .035, 0), 3, .035, fade * pulse * .35, AngelPalette.color(0xFFE6A8,spell.tome()), time * .012);
             ring(out, pose, center.add(0, .04, 0), .5 + (age % 20) / 20 * 2.5, .024,
-                fade * .22, 0xFFF8D2, time * -.018);
+                fade * .22, AngelPalette.color(0xFFF8D2,spell.tome()), time * -.018);
         } else if (spell.effect() == AngelBurst.ANGEL_CLEANSE) {
             for (int i=0;i<3;i++) ring(out,pose,center.add(0,.15+age*.05+i*.30,0),
-                .35+age*.018,.025,fade*.48,0xFFF3CF,time*.04+i);
+                .35+age*.018,.025,fade*.48,AngelPalette.color(0xFFF3CF,spell.tome()),time*.04+i);
         }
     }
 
@@ -74,12 +74,12 @@ final class AngelSpellVisual {
                 for (int i=0;i<14;i++) {
                     double angle=i*2.39996, r=.35+2.4*Math.sqrt((i+.5)/14);
                     Vec3 at=center.add(Math.cos(angle)*r,.04,Math.sin(angle)*r);
-                    tongue(out,pose,at,.075,.45,time+i*3,fade*.55,PyraFire.CORE);
+                    tongue(out,pose,at,.075,.45,time+i*3,fade*.55,PyraFire.CORE,spell.tome());
                 }
                 for (int i=0;i<3;i++) {
                     double a=i*Math.TAU/3+time*.045;
                     tongue(out,pose,center.add(Math.cos(a)*.5,.1,Math.sin(a)*.5),.12,.95,time+i*7,
-                        fade*.5,PyraFire.CORE);
+                        fade*.5,PyraFire.CORE,spell.tome());
                 }
             }
             case AngelBurst.ANGEL_SMITE -> {
@@ -99,22 +99,22 @@ final class AngelSpellVisual {
                         PyraFire.quad(out,pose,shell==0?PyraFire.CORE:PyraFire.JET,
                             tube(p,right,across,u,ra),tube(p,right,across,v,ra),
                             tube(q,right,across,v,rb),tube(q,right,across,u,rb),u,a,v,b,
-                            fade*(shell==0?.9:.3),fade*(shell==0?.9:.3));
+                            fade*(shell==0?.9:.3),fade*(shell==0?.9:.3),spell.tome());
                     }
                 }
                 for(int i=0;i<10;i++) {
                     double a=i*Math.TAU/10+time*.025;
                     tongue(out,pose,end.add(Math.cos(a)*.65,.02,Math.sin(a)*.65),.16,1.2,
-                        time+i*5,fade*.75,PyraFire.WING);
+                        time+i*5,fade*.75,PyraFire.WING,spell.tome());
                 }
             }
             case AngelBurst.ANGEL_REPEL -> PyraBeamVisual.sphere(out,pose,center.add(0,.6,0),
-                AngelSpellRules.waveRadius(age),time,PyraFire.CORE,fade*.13);
+                AngelSpellRules.waveRadius(age),time,PyraFire.CORE,fade*.13,spell.tome());
             case AngelBurst.ANGEL_CLEANSE -> {
                 for(int i=0;i<6;i++) {
                     double a=i*Math.TAU/6+time*.05;
                     tongue(out,pose,center.add(Math.cos(a)*.45,.02,Math.sin(a)*.45),.12,1.5,
-                        time+i*4,fade*.55,PyraFire.CORE);
+                        time+i*4,fade*.55,PyraFire.CORE,spell.tome());
                 }
             }
             case AngelBurst.ANGEL_CIRCLE -> {
@@ -127,22 +127,22 @@ final class AngelSpellVisual {
                         center.add(Math.cos(b)*radius,.02,Math.sin(b)*radius),
                         center.add(Math.cos(b)*(radius+.15),hb,Math.sin(b)*(radius+.15)),
                         center.add(Math.cos(a)*(radius+.15),ha,Math.sin(a)*(radius+.15)),
-                        0,0,1,1,fade*.9,fade*.25);
+                        0,0,1,1,fade*.9,fade*.25,spell.tome());
                 }
                 // Wisps fill the burning disk, matching the server's damaging area rather than an empty hoop.
                 for (int i=0;i<48;i++) {
                     double a=i*2.39996,r=radius*Math.sqrt((i+.5)/48);
                     tongue(out,pose,center.add(Math.cos(a)*r,.025,Math.sin(a)*r),.10,.65,
-                        time+i*3,fade*.65,PyraFire.WING);
+                        time+i*3,fade*.65,PyraFire.WING,spell.tome());
                 }
             }
             case AngelBurst.ANGEL_FORGE -> {
                 double size=.18+.04*Math.log1p(spell.power());
-                PyraBeamVisual.sphere(out,pose,center,size,time,PyraFire.CORE,fade*.85);
+                PyraBeamVisual.sphere(out,pose,center,size,time,PyraFire.CORE,fade*.85,spell.tome());
                 for(int i=0;i<8;i++) {
                     double a=i*Math.TAU/8+time*.1;
                     tongue(out,pose,center.add(Math.cos(a)*size,age*.012,Math.sin(a)*size),.09,.65,
-                        time+i*3,fade*.6,PyraFire.WING);
+                        time+i*3,fade*.6,PyraFire.WING,spell.tome());
                 }
             }
             default -> {}
@@ -171,7 +171,7 @@ final class AngelSpellVisual {
         }
     }
     private static void tongue(VertexConsumer out,PoseStack.Pose pose,Vec3 at,double width,double height,
-            double time,double alpha,int role) {
+            double time,double alpha,int role,boolean tome) {
         for(int face=0;face<2;face++) for(int step=0;step<10;step++) {
             double a=step/10.0,b=(step+1)/10.0;
             Vec3 p=at.add(Math.sin(a*5-time*.17)*a*.14,a*height,Math.cos(a*6-time*.13)*a*.10);
@@ -179,7 +179,7 @@ final class AngelSpellVisual {
             Vec3 side=face==0?new Vec3(width,0,0):new Vec3(0,0,width);
             PyraFire.plumeQuad(out,pose,role,(Math.sin(time*.01)+1)*.5,
                 p.subtract(side.scale(1-a)),p.add(side.scale(1-a)),q.add(side.scale(1-b)),q.subtract(side.scale(1-b)),
-                a,b,alpha*(1-a),alpha*(1-b));
+                a,b,alpha*(1-a),alpha*(1-b),tome);
         }
     }
 }
