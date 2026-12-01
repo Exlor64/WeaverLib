@@ -441,7 +441,9 @@ public final class WeaverLib {
     }
 
     private static FocusTier focusLimits(ServerPlayer player, boolean inscribed) {
-        return new FocusTier(NeoVitaeCompatibility.maximumComplexity(player, inscribed),
+        int compatibilityLimit=NeoVitaeCompatibility.maximumComplexity(player, inscribed);
+        int maximumComplexity=AccessRules.maximumComplexity(PaladinRestrictions.blocked(player),compatibilityLimit);
+        return new FocusTier(maximumComplexity,
             MAX_SPELL_DEPTH, MAX_SPELL_BRANCHES, MAX_SPELL_REPEATS);
     }
 

@@ -26,12 +26,17 @@ public final class WeaverAccessRulesTest {
         check(!AccessRules.OUTSIDE_JOURNAL.contains("break") && !AccessRules.OUTSIDE_JOURNAL.contains("ward"));
         for(boolean paladin:new boolean[]{false,true})for(boolean inscribed:new boolean[]{false,true}) {
             check(AccessRules.restricted(paladin,inscribed)==(paladin && !inscribed));
+            check(AccessRules.maximumComplexity(paladin,Integer.MAX_VALUE)==(paladin?40:Integer.MAX_VALUE));
+            check(AccessRules.maximumComplexity(paladin,25)==25);
+            check(AccessRules.maximumComplexity(paladin,39)==39);
+            check(AccessRules.maximumComplexity(paladin,40)==40);
+            check(AccessRules.maximumComplexity(paladin,41)==(paladin?40:41));
             for(boolean woven:new boolean[]{false,true})for(String namespace:new String[]{"weaverlib","thaumaturge","other"}) {
                 boolean blocked=AccessRules.blocksNode(paladin,woven,inscribed,namespace);
                 if(inscribed || !paladin)check(!blocked);
                 else check(blocked==(woven || namespace.equals("weaverlib")));
             }
-            // Item-powered block work stays available to the same holders as instant/channelled item spells.
+            // Inscribed items remain available to paladins, subject to the lower complexity cap.
             boolean roleBlocked=AccessRules.restricted(paladin,inscribed);
             check(BlockWorkRules.authorized(true,false,true,true,roleBlocked,true)==(!paladin || inscribed));
             check(!BlockWorkRules.authorized(false,false,true,true,roleBlocked,true));

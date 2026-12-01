@@ -12,7 +12,7 @@ public final class PaladinRitualRulesTest {
         for(String tag:new String[]{"Paladin","paladins","paladin_lord","angel_aligned"})check(!AccessRules.paladin(Set.of(tag)));
         check(!AccessRules.paladin(Set.of()));
         check(AccessRules.blocksNode(true,true,false,"thaumaturge")); // Delayed rune/incantation continuation.
-        check(!AccessRules.blocksNode(true,false,true,"thaumaturge")); // Any holder may activate a stored inscription.
+        check(!AccessRules.blocksNode(true,false,true,"thaumaturge")); // Paladins may activate Weaver inscriptions.
         check(AccessRules.blocksNode(true,false,false,"weaverlib")); // Native focus using a Weaver part.
         check(!AccessRules.blocksNode(true,false,false,"thaumaturge")); // Other Thaumaturge casting remains available.
         check(!AccessRules.blocksNode(false,true,true,"weaverlib"));
