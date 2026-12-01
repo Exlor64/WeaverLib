@@ -168,7 +168,7 @@ public final class RadiantSpells {
         p.level().playSound(null,target,net.minecraft.sounds.SoundEvents.BEACON_ACTIVATE,net.minecraft.sounds.SoundSource.PLAYERS,1F,1.2F);
         Vec3 at=SableBindings.global(target.level(),target.position());
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(p.serverLevel(),null,at.x,at.y,at.z,64,
-            new AngelBurst(AngelBurst.ANGEL_CLEANSE,at,at,1,target.getId()));
+            new AngelBurst(AngelBurst.styledKind(p,AngelBurst.ANGEL_CLEANSE),at,at,1,target.getId()));
     }
     private static int amplifier(int normal, double mastery) {
         return Math.max(0,(int)Math.ceil((normal+1)*mastery)-1);
@@ -206,7 +206,7 @@ public final class RadiantSpells {
         if(target.hurt(new DamageSource(p.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(SMITE_DAMAGE),p),
             (float)(AngelSpellRules.smiteDamage(AngelicCasting.rank(p))*AngelicCasting.remembered(p,"smite"))))target.igniteForSeconds(4);
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(p.serverLevel(),null,at.x,at.y,at.z,96,
-            new AngelBurst(AngelBurst.ANGEL_SMITE,top,at,AngelicCasting.rank(p),0));
+            new AngelBurst(AngelBurst.styledKind(AngelicCasting.rememberedTome(p,"smite"),AngelBurst.ANGEL_SMITE),top,at,AngelicCasting.rank(p),0));
         p.level().playSound(null,at.x,at.y,at.z,net.minecraft.sounds.SoundEvents.LIGHTNING_BOLT_IMPACT,net.minecraft.sounds.SoundSource.PLAYERS,1.2F,1.1F);
     }
     private static void reflect(LivingIncomingDamageEvent event) {
