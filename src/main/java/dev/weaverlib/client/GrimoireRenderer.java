@@ -28,8 +28,14 @@ public final class GrimoireRenderer extends BlockEntityWithoutLevelRenderer {
             int light,int overlay) {
         pose.pushPose();
         pose.translate(.5,.5,.5);
+        boolean held=context==ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+            || context==ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
+            || context==ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+            || context==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+        if(held)pose.mulPose(Axis.YP.rotationDegrees(-90));
         pose.mulPose(Axis.XP.rotationDegrees(90));
-        pose.scale(1.25F,-1.25F,1.25F);
+        float scale=1.25F/6.0F;
+        pose.scale(scale,-scale,scale);
         pose.translate(0,-24.0F / 16.0F,0);
         if(context==ItemDisplayContext.GUI)pose.mulPose(Axis.ZP.rotationDegrees(-18));
         float age=(System.currentTimeMillis()%120000L)/50F;
