@@ -80,6 +80,7 @@ public final class WeaverLib {
         Inscriptions.register(modBus);
         Angels.register(modBus, container);
         dev.weaverlib.essentia.EssentiaInfusion.register(modBus);
+        WeaverCreativeTab.register(modBus);
         if (hasGoety()) {
             SoulIntegrity.register(modBus);
             GoetyCasting.register(modBus);
