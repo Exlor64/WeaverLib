@@ -276,5 +276,6 @@
   "weaverlib.grimoire.vis": "Vis: %s / %s",
   "weaverlib.grimoire.insufficient_grace": "The Grimoire needs %s Grace but holds %s.",
   "weaverlib.grimoire.insufficient_vis": "The Grimoire needs %s Vis but holds %s.",
-  "itemGroup.weaverlib.creative_tab": "WeaverLib"
+  "itemGroup.weaverlib.creative_tab": "WeaverLib",
+  "item.weaverlib.grimoire_unchained": "Unchained Sentient Grimoire"
 }
