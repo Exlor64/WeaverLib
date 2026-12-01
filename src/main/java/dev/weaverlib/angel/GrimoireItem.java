@@ -51,6 +51,18 @@ public final class GrimoireItem extends Item {
         return data(stack).copyTag().getCompound(ROOT).getBoolean(UNCHAINED);
     }
 
+    /** Creative inventory copy for the book after the unchaining ritual. */
+    public static ItemStack creativeUnchainedStack() {
+        ItemStack stack = new ItemStack(AngelItems.GRIMOIRE.get());
+        var tag = data(stack).copyTag();
+        var state = tag.getCompound(ROOT);
+        state.putBoolean(UNCHAINED, true);
+        tag.put(ROOT, state);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        stack.set(DataComponents.CUSTOM_NAME, Component.translatable("item.weaverlib.grimoire_unchained"));
+        return stack;
+    }
+
     public static String mode(ItemStack stack) {
         String mode=data(stack).copyTag().getCompound(ROOT).getString(MODE);
         return ANGELIC.equals(mode)?ANGELIC:WEAVING;
