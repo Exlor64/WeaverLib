@@ -89,12 +89,12 @@ final class AngelVisuals {
             }
             float dim = effect.burst().effect() == AngelBurst.DIM ? .22F : 1;
             if (effect.burst().effect() != AngelBurst.FEATHER_IMPACT) {
-                ring(buffer, pose, center.add(0, .09, 0), .4 + 3.4 * progress, (1 - progress) * dim);
+                ring(buffer, pose, center.add(0, .09, 0), .4 + 3.4 * progress, (1 - progress) * dim, effect.burst().tome());
             }
             for (int i = 0; i < 8; i++) {
                 double angle = i * Math.TAU / 8 + progress * 2;
                 Vec3 at = center.add(Math.cos(angle) * (.35 + progress), progress * 2.4, Math.sin(angle) * (.35 + progress));
-                flame(buffer, pose, at, .23, .7 * (1 - progress) + .1, (1-progress) * dim);
+                flame(buffer, pose, at, .23, .7 * (1 - progress) + .1, (1-progress) * dim, effect.burst().tome());
             }
         }
         for (var player : client.level.players()) {
@@ -260,23 +260,36 @@ final class AngelVisuals {
     }
 
     private static void ring(VertexConsumer buffer, PoseStack.Pose pose, Vec3 center, double radius, float alpha) {
+        ring(buffer, pose, center, radius, alpha, false);
+    }
+
+    private static void ring(VertexConsumer buffer, PoseStack.Pose pose, Vec3 center, double radius,
+            float alpha, boolean tome) {
+        int color = AngelPalette.color(0xFFCF68, tome);
         for (int i = 0; i < 32; i++) {
             double a = i * Math.TAU / 32;
             double b = (i + 1) * Math.TAU / 32;
             var p = new Vec3(Math.cos(a), 0, Math.sin(a));
             var q = new Vec3(Math.cos(b), 0, Math.sin(b));
-            AngelMesh.quad(buffer, pose, 0xFFCF68, alpha * .12F, alpha * .12F, alpha, alpha,
+            AngelMesh.quad(buffer, pose, color, alpha * .12F, alpha * .12F, alpha, alpha,
                 center.add(p.scale(radius - .10)), center.add(q.scale(radius - .10)),
                 center.add(q.scale(radius)), center.add(p.scale(radius)));
         }
     }
 
     private static void flame(VertexConsumer buffer, PoseStack.Pose pose, Vec3 at, double width, double height, float alpha) {
+        flame(buffer, pose, at, width, height, alpha, false);
+    }
+
+    private static void flame(VertexConsumer buffer, PoseStack.Pose pose, Vec3 at, double width,
+            double height, float alpha, boolean tome) {
+        int edge = AngelPalette.color(0xFF942A, tome);
+        int core = AngelPalette.color(0xFFF1B4, tome);
         for (int plane = 0; plane < 2; plane++) {
             Vec3 side = plane == 0 ? new Vec3(width,0,0) : new Vec3(0,0,width);
-            AngelMesh.quad(buffer, pose, 0xFF942A, alpha*.6F, alpha*.85F, 0, alpha*.85F,
+            AngelMesh.quad(buffer, pose, edge, alpha*.6F, alpha*.85F, 0, alpha*.85F,
                 at.subtract(side), at.add(0,height*.35,0).add(side), at.add(0,height,0), at.add(0,height*.35,0).subtract(side));
-            AngelMesh.quad(buffer, pose, 0xFFF1B4, alpha, alpha*.8F, 0, alpha*.8F,
+            AngelMesh.quad(buffer, pose, core, alpha, alpha*.8F, 0, alpha*.8F,
                 at, at.add(side.scale(.36)).add(0,height*.12,0), at.add(0,height*.65,0),
                 at.subtract(side.scale(.36)).add(0,height*.12,0));
         }
