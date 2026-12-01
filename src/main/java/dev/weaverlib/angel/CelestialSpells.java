@@ -270,7 +270,7 @@ public final class CelestialSpells {
             }
         }
         p.serverLevel().playSound(null,p,net.minecraft.sounds.SoundEvents.BLAZE_SHOOT,net.minecraft.sounds.SoundSource.PLAYERS,1.5F,.6F);
-        PacketDistributor.sendToPlayersNear(p.serverLevel(),null,start.x,start.y,start.z,96,new AngelBurst(AngelBurst.HOLY_BLAST|AngelBurst.FIRE,start,end,1));
+        PacketDistributor.sendToPlayersNear(p.serverLevel(),null,start.x,start.y,start.z,96,new AngelBurst(AngelBurst.styledKind(p,AngelBurst.HOLY_BLAST|AngelBurst.FIRE),start,end,1));
     }
     private static void tick(ServerTickEvent.Post e) {
         ACTIVE.removeIf(Entity::isRemoved);
