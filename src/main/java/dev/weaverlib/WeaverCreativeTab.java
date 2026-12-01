@@ -28,6 +28,7 @@ public final class WeaverCreativeTab {
                         output.accept(item);
                     }
                 }
+                output.accept(dev.weaverlib.angel.GrimoireItem.creativeUnchainedStack());
             })
             .build());
 
