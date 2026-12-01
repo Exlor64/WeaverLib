@@ -30,6 +30,7 @@ public final class CelestialEntity extends Entity {
     private static final EntityDataAccessor<Long> START = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Float> SIZE = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> HEALTH = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> TOME_THEME = SynchedEntityData.defineId(CelestialEntity.class, EntityDataSerializers.BOOLEAN);
     private SableBindings.Lock joint;
     private Vec3 fixed;
     private java.util.UUID ownerId,constructId;
@@ -39,10 +40,11 @@ public final class CelestialEntity extends Entity {
     public double power(){return power;}
     public CelestialEntity(EntityType<? extends CelestialEntity> type, Level level) { super(type,level); noPhysics = true; }
     @Override protected void defineSynchedData(SynchedEntityData.Builder b) {
-        b.define(ROLE,GATE);b.define(OWNER,-1);b.define(TARGET,-1);b.define(LIFE,200);b.define(START,0L);b.define(SIZE,1F);b.define(HEALTH,25F);
+        b.define(ROLE,GATE);b.define(OWNER,-1);b.define(TARGET,-1);b.define(LIFE,200);b.define(START,0L);b.define(SIZE,1F);b.define(HEALTH,25F);b.define(TOME_THEME,false);
     }
     void init(int role, ServerPlayer owner, Entity target, Vec3 at, double size, int life) {
         power=AngelicCasting.power(owner);scroll=DivineScroll.current(owner);
+        entityData.set(TOME_THEME,GrimoireItem.angelic(owner));
         life=AngelicCastingRules.ticks(life,power);
         entityData.set(HEALTH,(float)(25*power));
         entityData.set(ROLE,role);entityData.set(OWNER,owner.getId());entityData.set(TARGET,target==null?-1:target.getId());
@@ -63,6 +65,7 @@ public final class CelestialEntity extends Entity {
     public double size() { return entityData.get(SIZE); }
     void beamLength(double value){entityData.set(SIZE,(float)Math.clamp(value,0,RadiantRules.SOLAR_RANGE));}
     public float health() { return entityData.get(HEALTH); }
+    public boolean tomeTheme() { return entityData.get(TOME_THEME); }
     public double age(float partial) { return level().getGameTime()+partial-entityData.get(START); }
     public int life() { return entityData.get(LIFE); }
     public boolean hasJoint() { return joint != null; }
