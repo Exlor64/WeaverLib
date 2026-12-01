@@ -12,6 +12,7 @@ import com.leclowndu93150.thaumaturge.api.spell.cast.SpellTarget;
 import com.leclowndu93150.thaumaturge.content.casters.CasterManager;
 import com.leclowndu93150.thaumaturge.content.spell.engine.SpellEngine;
 import dev.weaverlib.compat.GoetyCasting;
+import dev.weaverlib.compat.NeoVitaeCompatibility;
 import dev.weaverlib.compat.SoulIntegrity;
 import dev.weaverlib.rune.FocusComponent;
 import dev.weaverlib.rune.FocusSpell;
@@ -59,10 +60,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 @Mod(WeaverLib.ID)
 public final class WeaverLib {
     public static final String ID = "weaverlib";
-    // Remove the complexity ceiling for ordinary woven casts while retaining graph-shape safeguards.
-    private static final FocusTier RUNE_FOCUS_LIMITS = new FocusTier(Integer.MAX_VALUE, 14, 4, 4);
-    // Bound spells at binding and activation; use the same structural safeguards as normal casting.
-    private static final FocusTier INSCRIBED_FOCUS_LIMITS = new FocusTier(65, 14, 4, 4);
+    private static final int MAX_SPELL_DEPTH = 14;
+    private static final int MAX_SPELL_BRANCHES = 4;
+    private static final int MAX_SPELL_REPEATS = 4;
     private static final double GAZE_RANGE = 8;
     private static final double PULSE_RADIUS = 3;
     private static final int MAX_PULSE_TARGETS = 8;
@@ -74,6 +74,7 @@ public final class WeaverLib {
         WarpPenalty.register();
         ResearchRunes.register(modBus);
         WarpComponents.register(modBus);
+        NeoVitaeCompatibility.register();
         PaladinRestrictions.register();
         WeaverParts.register(modBus);
         Inscriptions.register(modBus);
@@ -362,7 +363,7 @@ public final class WeaverLib {
     }
 
     private static void inscribeFocus(ServerPlayer player, FocusSpell.Compiled compiled) {
-        if (analyze(player, compiled.spell(), false, INSCRIBED_FOCUS_LIMITS) != null) {
+        if (analyze(player, compiled.spell(), false, focusLimits(player, true)) != null) {
             inscribe(player, Either.left(compiled.spell()), compiled.incantation());
         }
     }
@@ -426,8 +427,12 @@ public final class WeaverLib {
     }
 
     private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed) {
-        return analyze(player, spell, inscribed,
-            inscribed ? INSCRIBED_FOCUS_LIMITS : RUNE_FOCUS_LIMITS);
+        return analyze(player, spell, inscribed, focusLimits(player, inscribed));
+    }
+
+    private static FocusTier focusLimits(ServerPlayer player, boolean inscribed) {
+        return new FocusTier(NeoVitaeCompatibility.maximumComplexity(player, inscribed),
+            MAX_SPELL_DEPTH, MAX_SPELL_BRANCHES, MAX_SPELL_REPEATS);
     }
 
     private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed, FocusTier limits) {

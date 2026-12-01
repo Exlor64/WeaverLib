@@ -5,6 +5,8 @@ Total output lines: 156
 
 This reference covers the player-facing spell parts in Thaumaturge 1.1.0. WeaverLib runs the original spell behaviors, sounds, particles, carriers and continuations. Research, aspect discoveries and native compatibility checks apply. Each cast uses the native Vis quote and the caster's local aura. Ordinary canvas and chat casts have no WeaverLib complexity ceiling, but retain native graph-shape limits of depth 14, four branches and four repeats. Focus spells bound to inscribed items are limited to 65 total complexity and retain those same graph-shape limits. The canvas and chat accept up to 64 drawn or spoken parts in one spell. Inscribe occupies one drawn slot. Successful native casts follow the native cooldown, including Quicken's reductions below one second. Creative players do not spend Vis; research, access and source-item requirements still apply.
 
+When Neo Vitae is installed, each Neo Vitae item in an armor or hand slot reduces the ordinary complexity ceiling by 10 from a triggered baseline of 75. Every 100 Essentia Vitae actually spent from the player's Anima adds one more point of reduction for 15 minutes; each new point resets the timer, and the penalty clears when it expires. These reductions also lower the 65-point ceiling for inscribed focus spells. See [Neo Vitae compatibility](neovitae-compatibility.md) for details.
+
 ## Using the components
 
 - **Words.** In regular chat, type `incant` followed by the effect and any additional parts. The incantation uses the usual ten-block chat radius. Use the incantation column for the Latin-inspired word. The English component names are also accepted.
