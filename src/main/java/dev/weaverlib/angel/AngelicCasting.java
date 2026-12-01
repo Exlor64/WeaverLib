@@ -150,11 +150,16 @@ public final class AngelicCasting {
 
     static void remember(ServerPlayer p, String effect) {
         Angels.data(p).putDouble("SpellPower_" + effect, power(p));
+        Angels.data(p).putBoolean("SpellTome_" + effect, GrimoireItem.angelic(p));
         DivineScroll.rememberEffect(p, effect);
     }
 
     static double remembered(ServerPlayer p, String effect) {
         var data = Angels.data(p);
         return data.contains("SpellPower_" + effect) ? Math.clamp(data.getDouble("SpellPower_" + effect), 0, 1) : 1;
+    }
+
+    static boolean rememberedTome(ServerPlayer p, String effect) {
+        return Angels.data(p).getBoolean("SpellTome_" + effect);
     }
 }
