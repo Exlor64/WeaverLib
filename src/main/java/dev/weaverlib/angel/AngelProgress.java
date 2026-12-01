@@ -1,6 +1,13 @@
 package dev.weaverlib.angel;
 
 import dev.weaverlib.WeaverLib;
+import dev.weaverlib.PaladinRestrictions;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import java.util.Collection;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -44,7 +51,38 @@ public final class AngelProgress {
     }
 
     public static int points(ServerPlayer player) {
-        return AngelLevels.points(advancements(player), Angels.data(player).getInt("Blessings"));
+        var saved=Angels.data(player);
+        return AngelLevels.points(advancements(player),saved.getInt("Blessings"),saved.getInt("GrantedPoints"));
+    }
+
+    static LiteralArgumentBuilder<CommandSourceStack> commands() {
+        return Commands.literal("progress").requires(source->source.hasPermission(2))
+            .then(Commands.literal("add")
+                .then(Commands.argument("player",EntityArgument.players())
+                    .then(Commands.argument("amount",IntegerArgumentType.integer(1))
+                        .executes(ctx->grant(ctx.getSource(),EntityArgument.getPlayers(ctx,"player"),IntegerArgumentType.getInteger(ctx,"amount"))))))
+            .then(Commands.literal("get")
+                .then(Commands.argument("player",EntityArgument.player())
+                    .executes(ctx->{
+                        var target=EntityArgument.getPlayer(ctx,"player");
+                        ctx.getSource().sendSuccess(()->Component.literal(target.getName().getString()+": ").append(progressText(target)),false);
+                        return 1;
+                    })));
+    }
+
+    private static int grant(CommandSourceStack source,Collection<ServerPlayer> targets,int amount) {
+        for(var target:targets) {
+            var saved=Angels.data(target);
+            int previous=Math.max(0,saved.getInt("GrantedPoints"));
+            int updated=AngelLevels.points(previous,amount),received=updated-previous;
+            saved.putInt("GrantedPoints",updated);
+            refresh(target);
+            int total=points(target);
+            source.sendSuccess(()->Component.literal("Gave "+received+" angel progression points to "+target.getName().getString()+". Total progression: "+total+"."),true);
+            if(source.getEntity()!=target)target.sendSystemMessage(Component.literal("You received "+received+" angel progression points. Total progression: "+total+"."));
+            if(saved.contains("StageOverride"))source.sendSuccess(()->Component.literal("A stage override is active for "+target.getName().getString()+". Use /weaverangel stage auto "+target.getName().getString()+" to follow natural progression."),false);
+        }
+        return targets.size();
     }
 
     static void refresh(ServerPlayer player) {
@@ -65,6 +103,7 @@ public final class AngelProgress {
     }
 
     public static boolean appointPrime(ServerPlayer player) {
+        if(!PaladinRestrictions.allow(player,true))return false;
         if (Angels.rank(player) == 0 && !Angels.awaken(player)) return false;
         Angels.data(player).putBoolean("Prime", true);
         ItemStack token = new ItemStack(TOKEN.get());
@@ -78,6 +117,7 @@ public final class AngelProgress {
     }
 
     static InteractionResult bless(ItemStack token, ServerPlayer prime, ServerPlayer recipient) {
+        if(!PaladinRestrictions.allow(prime,true) || !PaladinRestrictions.allow(recipient,true))return InteractionResult.FAIL;
         var binding = token.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         if (!Angels.data(prime).getBoolean("Prime") || Angels.rank(prime) == 0
                 || !binding.hasUUID("PrimeOwner") || !binding.getUUID("PrimeOwner").equals(prime.getUUID())) {
@@ -114,12 +154,20 @@ public final class AngelProgress {
     }
 
     public static void status(ServerPlayer player) {
-        int completed = advancements(player);
-        int bonus = Math.max(0, Angels.data(player).getInt("Blessings"));
-        player.sendSystemMessage(Component.translatable("weaverlib.angel.progress", completed, bonus,
-            AngelLevels.points(completed, bonus), Component.translatable("weaverlib.angel.rank." + Angels.rank(player))));
+        if(PaladinRestrictions.blocked(player))player.sendSystemMessage(Component.translatable("weaverlib.paladin_restricted"));
+        player.sendSystemMessage(progressText(player));
         if (Angels.data(player).contains("StageOverride")) {
             player.sendSystemMessage(Component.translatable("weaverlib.angel.stage_override"));
         }
+    }
+
+    private static Component progressText(ServerPlayer player) {
+        int completed = advancements(player);
+        int bonus = Math.max(0, Angels.data(player).getInt("Blessings"));
+        int granted=Math.max(0,Angels.data(player).getInt("GrantedPoints"));
+        // Literal new text is readable by existing 0.2.44 clients without a language-file update.
+        return Component.literal("Angel progression: "+completed+" advancements + "+bonus+" blessings + "+granted
+            +" granted points = "+AngelLevels.points(completed,bonus,granted)+". Rank: ")
+            .append(Component.translatable("weaverlib.angel.rank."+Angels.rank(player)));
     }
 }

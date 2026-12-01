@@ -3,6 +3,10 @@ package dev.weaverlib.angel;
 /** Ordered wheel combinations and timing shared by the server and spell previews. */
 public final class AngelSpellRules {
     public static final int HEALING = 0, SMITE = 1, REPEL = 2, CLEANSE = 3, CIRCLE = 4, FORGE = 5, OATH = 6, WORLD_BIND = 7, DAMOCLES = 8, SEAL = 9, SKY = 10, RETALIATION = 11, HOLY_BLAST = 12, HOLY_GROUNDS = 13;
+    public static final int REFLECT = 14, HURRICANE = 15, VIS_SINK = 16, BARRICADE = 17, LIGHT = 18, ARMOR = 19, SOLAR_GATE = 20;
+    public static final int BOON = 21;
+    public static final int CURSE = 22;
+    public static final int RETRIBUTIVE_SMITE = 23;
     public static final double HEAL_RADIUS = 3, CLEANSE_RADIUS = 3, WAVE_RADIUS = 6, SMITE_RANGE = 32;
     public static final int HEAL_TICKS = 80, CIRCLE_TICKS = 20, WAVE_TICKS = 12;
     public static final float HEAL_AMOUNT = 2, CIRCLE_DAMAGE = 8;
@@ -14,6 +18,11 @@ public final class AngelSpellRules {
             int advanced = switch (sequence) {
                 case 2 -> OATH; case 24 -> WORLD_BIND; case 18 -> DAMOCLES; case 5 -> SEAL;
                 case 19 -> SKY; case 17 -> RETALIATION; case 15 -> HOLY_BLAST; case 7 -> HOLY_GROUNDS;
+                case 8 -> REFLECT; case 6 -> HURRICANE; case 11 -> VIS_SINK; case 14 -> BARRICADE;
+                case 16 -> LIGHT; case 20 -> ARMOR; case 21 -> SOLAR_GATE;
+                case 22 -> BOON; // RPP
+                case 23 -> CURSE; // RPR
+                case 25 -> RETRIBUTIVE_SMITE; // RRP
                 default -> -1;
             };
             if (advanced >= 0) return advanced;
@@ -41,6 +50,16 @@ public final class AngelSpellRules {
             case SKY -> 200;
             case RETALIATION, HOLY_GROUNDS -> 60;
             case HOLY_BLAST -> 150;
+            case REFLECT -> 40;
+            case HURRICANE -> 60;
+            case VIS_SINK -> 80;
+            case BARRICADE -> 50;
+            case LIGHT -> 10;
+            case ARMOR -> 120;
+            case SOLAR_GATE -> 75;
+            case BOON -> 300;
+            case CURSE -> 75;
+            case RETRIBUTIVE_SMITE -> 125;
             default -> 0;
         };
     }
@@ -55,6 +74,11 @@ public final class AngelSpellRules {
             case OATH -> "oath"; case WORLD_BIND -> "world_bind"; case DAMOCLES -> "damocles";
             case SEAL -> "seal"; case SKY -> "sky"; case RETALIATION -> "retaliation";
             case HOLY_BLAST -> "holy_blast"; case HOLY_GROUNDS -> "holy_grounds";
+            case REFLECT -> "reflect"; case HURRICANE -> "hurricane"; case VIS_SINK -> "vis_sink";
+            case BARRICADE -> "barricade"; case LIGHT -> "light"; case ARMOR -> "armor"; case SOLAR_GATE -> "solar_gate";
+            case BOON -> "boon";
+            case CURSE -> "curse";
+            case RETRIBUTIVE_SMITE -> "retributive_smite";
             default -> "unknown";
         };
     }

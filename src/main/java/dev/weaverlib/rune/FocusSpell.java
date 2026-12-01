@@ -99,6 +99,7 @@ public final class FocusSpell {
 
     private static Spell compile(List<PartInput> parts, HolderLookup.Provider registries) {
         var stack = new ArrayDeque<SpellNode>();
+        SpellNode channel=null;boolean eternal=false;
         for (PartInput input : parts) {
             FocusComponent component = input.component();
             if (component.word().equals("inscribe")) {
@@ -110,10 +111,15 @@ public final class FocusSpell {
             if (component == FocusComponent.named("osseous")) {
                 throw invalid("goety_standalone");
             }
+            if(component.word().equals("eternal"))eternal=true;
             SpellPart part = Spells.part(registries, component.key())
                 .filter(found -> !found.hidden() && found.kind() == component.kind())
                 .orElseThrow(() -> invalid("focus_unavailable"));
             SpellNode node = applyArguments(SpellNode.of(component.key()), part, input.arguments(), registries);
+            if(component.word().equals("channel")) {
+                if(channel!=null)throw invalid("channel_layout");
+                channel=node;continue;
+            }
             if (component.kind() == SpellPartKind.EFFECT) {
                 stack.push(node);
                 continue;
@@ -133,7 +139,14 @@ public final class FocusSpell {
         if (stack.size() != 1) {
             throw invalid("focus_layout");
         }
-        return Spell.empty().withRoot(SpellNode.of(Spell.ORIGIN).then(addDefaultDelivery(stack.pop())));
+        var root=addDefaultDelivery(stack.pop());
+        if(channel!=null) {
+            if(eternal)throw invalid("channel_conflict");
+            return Spell.empty().withStyle(channel.settings().getOrDefault("mode",0)==1
+                ?com.leclowndu93150.thaumaturge.api.spell.CastStyle.CHARGED:com.leclowndu93150.thaumaturge.api.spell.CastStyle.CHANNELED)
+                .withRoot(SpellNode.of(Spell.ORIGIN).then(channel.then(root)));
+        }
+        return Spell.empty().withRoot(SpellNode.of(Spell.ORIGIN).then(root));
     }
 
     private static SpellNode addDefaultDelivery(SpellNode node) {
@@ -145,7 +158,7 @@ public final class FocusSpell {
         if (subtree.stream().noneMatch(part -> part.kind() == SpellPartKind.DELIVERY)) {
             boolean self = subtree.stream().filter(part -> part.kind() == SpellPartKind.EFFECT)
                 .allMatch(part -> switch (part.word()) {
-                    case "heal", "imbue", "leap", "halt" -> true;
+                    case "heal", "imbue", "leap", "halt", "mark", "recall" -> true;
                     default -> false;
                 });
             return SpellNode.of(FocusComponent.named(self ? "self" : "touch").key()).then(node);

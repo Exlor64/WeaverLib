@@ -3,6 +3,7 @@ package dev.weaverlib.client;
 /** Model-space wing skeleton, in blocks. +Y is down and -Z is in front of the chest. */
 public final class AngelWingMotion {
     private static final double WING_SCALE = 1.30;
+    private static final ThreadLocal<double[]> SURFACE_BUFFER=ThreadLocal.withInitial(()->new double[3]);
 
     public record Point(double x, double y, double z) {
         Point add(Point p) { return new Point(x + p.x, y + p.y, z + p.z); }
@@ -18,6 +19,11 @@ public final class AngelWingMotion {
         }
         /** Curved, feathered surface following the articulated bones, rather than a rigid panel. */
         public Point surface(double span, double trail) {
+            double[] result=SURFACE_BUFFER.get();surface(span,trail,result,0);
+            return new Point(result[0],result[1],result[2]);
+        }
+        /** Writes into caller-owned storage for dense feather meshes without allocating points. */
+        public void surface(double span,double trail,double[] result,int offset) {
             double s = Math.clamp(span, 0, 1) * 3;
             int i = Math.min(2, (int) s);
             double t = s - i, t2 = t * t, t3 = t2 * t;
@@ -64,9 +70,15 @@ public final class AngelWingMotion {
             }
             // Enlarge around the attachment, then apply body/arm clearance at the final size.
             // This keeps the roots close to the back in both first- and third-person views.
-            Point enlarged = new Point(root.x + (x + dx - root.x) * WING_SCALE,
-                root.y + (y + dy - root.y) * WING_SCALE, root.z + (z + dz - root.z) * WING_SCALE);
-            return clearArms(clearBody(enlarged), span);
+            double ex=root.x+(x+dx-root.x)*WING_SCALE,ey=root.y+(y+dy-root.y)*WING_SCALE,ez=root.z+(z+dz-root.z)*WING_SCALE;
+            if(ey>-.3 && ey<1.45 && Math.abs(ex)<.32 && ez>-.25 && ez<.15)ex=.32;
+            double absoluteX=Math.abs(ex);
+            if(ey>-.12 && ey<1.02 && absoluteX>.23 && absoluteX<.64 && ez>-.32 && ez<.30) {
+                if(span<=1.0/3)ez=.34;
+                else if(span<.56)ex=Math.copySign(.70,ex);
+                else ez=-.38;
+            }
+            result[offset]=ex;result[offset+1]=ey;result[offset+2]=ez;
         }
     }
 
@@ -223,16 +235,4 @@ public final class AngelWingMotion {
         return p;
     }
 
-    private static Point clearArms(Point p, double span) {
-        // Include arms and sleeves, plus clearance for the feather's raised luminous shaft.
-        // Keep root feathers behind the arm, the elbow outside it, and crossed primaries in front.
-        // Applying the same clearance at rest avoids a jump as blocking starts or finishes.
-        double x = Math.abs(p.x);
-        if (p.y > -.12 && p.y < 1.02 && x > .23 && x < .64 && p.z > -.32 && p.z < .30) {
-            if (span <= 1.0 / 3) return new Point(p.x, p.y, .34);
-            if (span < .56) return new Point(Math.copySign(.70, p.x), p.y, p.z);
-            return new Point(p.x, p.y, -.38);
-        }
-        return p;
-    }
 }

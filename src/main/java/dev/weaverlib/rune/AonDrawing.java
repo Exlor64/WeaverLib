@@ -4,7 +4,8 @@ import java.util.List;
 
 /** Bounds shared by canvas capture, network decoding, and recognition. */
 public final class AonDrawing {
-    public static final int MAX_GLYPHS = 8;
+    public static final int MAX_GLYPHS = 64;
+    public static final int MAX_TOTAL_POINTS = 4096;
     public static final int MAX_STROKES = 16;
     public static final int MAX_POINTS = 48;
     private static final double TOP_SLOT_TOLERANCE = Math.toRadians(5);

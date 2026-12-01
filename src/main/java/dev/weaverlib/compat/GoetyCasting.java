@@ -136,7 +136,7 @@ public final class GoetyCasting {
 
     private static int cost(DarkWand wand, Player player, ItemStack stack) {
         // Dark Wand's native deduction applies the armor discount in decreaseSouls as well as SoulUse.
-        return player.isCreative() ? 0 : Math.max(0, (int) (wand.SoulUse(player, stack) * SEHelper.soulDiscount(player)));
+        return player.isCreative() ? 0 : dev.weaverlib.angel.DivineItemRules.soulCost(0, (int) (wand.SoulUse(player, stack) * SEHelper.soulDiscount(player)));
     }
 
     private static boolean canPay(ServerPlayer player, int cost) {

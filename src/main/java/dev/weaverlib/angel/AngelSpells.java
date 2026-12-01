@@ -38,15 +38,17 @@ final class AngelSpells {
         ResourceLocation.fromNamespaceAndPath(WeaverLib.ID, "angel_circle"));
     static final class State {
         long healing = -1;
+        double healingPower=1;int generation;
         final List<Wave> waves = new ArrayList<>();
-        void clear() { healing = -1; waves.clear(); }
+        void clear() { generation++;healing = -1; waves.clear(); }
     }
     private static final class Wave {
         final int spell;
+        final double power;
         final long started;
         final Vec3 center;
         final Set<UUID> pushed = new HashSet<>();
-        Wave(int spell, long started, Vec3 center) { this.spell = spell; this.started = started; this.center = center; }
+        Wave(int spell, long started, Vec3 center,double power) { this.spell = spell; this.started = started; this.center = center;this.power=power; }
     }
     private AngelSpells() {}
 
@@ -58,20 +60,20 @@ final class AngelSpells {
             player.displayClientMessage(Component.translatable("weaverlib.angel.no_target"), true);
             return;
         }
-        if (!Angels.pay(player, AngelSpellRules.cost(spell))) return;
+        if (!AngelicCasting.pay(player, AngelSpellRules.cost(spell))) return;
         switch (spell) {
             case AngelSpellRules.HEALING -> {
-                state.healing = now;
+                state.healing = now;state.healingPower=AngelicCasting.power(player);
                 effect(player, AngelBurst.ANGEL_HEALING, player.position(), player.position(), 3, player.getId());
             }
             case AngelSpellRules.SMITE -> smite(player, target);
             case AngelSpellRules.REPEL -> {
-                state.waves.add(new Wave(spell, now, player.position()));
+                state.waves.add(new Wave(spell, now, player.position(),AngelicCasting.power(player)));
                 effect(player, AngelBurst.ANGEL_REPEL, player.position(), player.position(), 6, 0);
             }
             case AngelSpellRules.CLEANSE -> cleanse(player);
             case AngelSpellRules.CIRCLE -> {
-                state.waves.add(new Wave(spell, now, player.position()));
+                state.waves.add(new Wave(spell, now, player.position(),AngelicCasting.power(player)));
                 effect(player, AngelBurst.ANGEL_CIRCLE, player.position(), player.position(), 6, 0);
             }
             default -> { return; }
@@ -80,10 +82,14 @@ final class AngelSpells {
     }
 
     static void tick(ServerPlayer player, State state, long now) {
+        int generation=state.generation;
         if (state.healing >= 0) {
             long age = now - state.healing;
             if (AngelSpellRules.healingPulse(age)) {
-                for (LivingEntity living : nearby(player, AngelSpellRules.HEAL_RADIUS)) living.heal(AngelSpellRules.HEAL_AMOUNT);
+                for (LivingEntity living : nearby(player, AngelSpellRules.HEAL_RADIUS)) {
+                    if(!AngelicCasting.ready(player) || state.generation!=generation)break;
+                    living.heal((float)(AngelSpellRules.HEAL_AMOUNT*state.healingPower));
+                }
             }
             if (age >= AngelSpellRules.HEAL_TICKS || age < 0) state.healing = -1;
         }
@@ -91,17 +97,17 @@ final class AngelSpells {
         var waves = List.copyOf(state.waves);
         state.waves.clear();
         for (Wave wave : waves) {
-            if (!Angels.view(player).active()) break;
+            if (!AngelicCasting.ready(player) || state.generation!=generation) break;
             long age = now - wave.started;
             if (age < 0) continue;
             if (wave.spell == AngelSpellRules.CIRCLE) {
                 if (!AngelSpellRules.circleActive(age)) continue;
-                circle(player, wave, age);
+                circle(player, wave, age,state,generation);
             } else {
                 if (age >= AngelSpellRules.WAVE_TICKS) continue;
                 repel(player, wave, age);
             }
-            if (Angels.view(player).active()) state.waves.add(wave);
+            if (AngelicCasting.ready(player) && state.generation==generation) state.waves.add(wave);
         }
     }
 
@@ -111,7 +117,7 @@ final class AngelSpells {
     }
 
     private static void cleanse(ServerPlayer player) {
-        for (LivingEntity living : nearby(player, AngelSpellRules.CLEANSE_RADIUS)) {
+        for (LivingEntity living : nearby(player, AngelSpellRules.CLEANSE_RADIUS*AngelicCasting.power(player))) {
             for (var effect : List.copyOf(living.getActiveEffects())) {
                 if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL)
                     living.removeEffect(effect.getEffect());
@@ -147,10 +153,10 @@ final class AngelSpells {
             if (!box.contains(at) && box.clip(at, top).isEmpty()) continue;
             if (level.clip(new ClipContext(at, target.getBoundingBox().getCenter(), ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
-            if (target.hurt(Angels.pyraDamage(player), AngelSpellRules.smiteDamage(Angels.rank(player))))
+            if (target.hurt(Angels.pyraDamage(player), (float)(AngelSpellRules.smiteDamage(AngelicCasting.rank(player))*AngelicCasting.power(player))))
                 target.igniteForSeconds(4);
         }
-        effect(player, AngelBurst.ANGEL_SMITE, top, at, Angels.rank(player), 0);
+        effect(player, AngelBurst.ANGEL_SMITE, top, at, AngelicCasting.rank(player), 0);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 1.5F, 1.1F);
     }
 
@@ -160,11 +166,11 @@ final class AngelSpells {
                 e -> e.isAlive() && !e.isSpectator() && !wave.pushed.contains(e.getUUID()))) {
             if (entity.position().distanceToSqr(wave.center) > (radius + .5) * (radius + .5)) continue;
             wave.pushed.add(entity.getUUID());
-            push(entity, wave.center, 1.5);
+            push(entity, wave.center, 1.5*wave.power,wave.power);
         }
     }
 
-    private static void circle(ServerPlayer player, Wave wave, long age) {
+    private static void circle(ServerPlayer player, Wave wave, long age,State state,int generation) {
         double radius = AngelSpellRules.circleRadius(age);
         var damage = new DamageSource(player.serverLevel().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
             .getHolderOrThrow(CIRCLE_FIRE), player);
@@ -172,22 +178,23 @@ final class AngelSpells {
                 new AABB(wave.center.x - radius, wave.center.y - .5, wave.center.z - radius,
                     wave.center.x + radius, wave.center.y + 2, wave.center.z + radius),
                 e -> e.isAlive() && !e.isSpectator())) {
+            if(!AngelicCasting.ready(player) || state.generation!=generation)break;
             Vec3 delta = entity.position().subtract(wave.center);
             if (delta.x * delta.x + delta.z * delta.z > radius * radius) continue;
             if (player.serverLevel().clip(new ClipContext(wave.center.add(0, .6, 0), entity.getBoundingBox().getCenter(),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
-            push(entity, wave.center, .5);
+            push(entity, wave.center, .5*wave.power,wave.power);
             if (entity instanceof LivingEntity living && Angels.canHit(player, living)) {
-                if (living.hurt(damage, AngelSpellRules.CIRCLE_DAMAGE)) living.igniteForSeconds(4);
+                if (living.hurt(damage, (float)(AngelSpellRules.CIRCLE_DAMAGE*wave.power))) living.igniteForSeconds(4);
             }
         }
     }
 
-    private static void push(Entity entity, Vec3 origin, double force) {
+    private static void push(Entity entity, Vec3 origin, double force,double power) {
         Vec3 direction = entity.getBoundingBox().getCenter().subtract(origin.add(0, .5, 0)).normalize();
         if (direction.lengthSqr() < .001) direction = new Vec3(0, 1, 0);
-        if (entity instanceof Projectile) entity.setDeltaMovement(direction.scale(Math.max(2.2, entity.getDeltaMovement().length() * 1.15)));
-        else entity.setDeltaMovement(entity.getDeltaMovement().scale(.3).add(direction.scale(force)).add(0, .15, 0));
+        if (entity instanceof Projectile) entity.setDeltaMovement(direction.scale(Math.max(2.2, entity.getDeltaMovement().length() * 1.15)*power));
+        else entity.setDeltaMovement(entity.getDeltaMovement().scale(.3).add(direction.scale(force)).add(0, .15*power, 0));
         entity.hasImpulse = true;
         entity.hurtMarked = true;
         if (entity instanceof ServerPlayer other) other.connection.send(new ClientboundSetEntityMotionPacket(other));
@@ -203,8 +210,8 @@ final class AngelSpells {
         }
         ItemStack output = recipe.get().value().assemble(input, player.registryAccess());
         if (output.isEmpty()) return;
-        int count = AngelSpellRules.forgeCount(held.getCount(), cost -> AngelFuel.pay(player, cost, false));
-        if (count == 0 || !Angels.pay(player, count * AngelSpellRules.cost(AngelSpellRules.FORGE))) return;
+        int count = AngelSpellRules.forgeCount(DivineScroll.active(player)?1:Math.max(1,(int)Math.floor(held.getCount()*AngelicCasting.power(player))), cost -> AngelicCasting.canPay(player,cost));
+        if (count == 0 || !AngelicCasting.pay(player, count * AngelSpellRules.cost(AngelSpellRules.FORGE))) return;
         var remainder = recipe.get().value().getRemainingItems(input);
         player.stopUsingItem();
         // Paying from a carried Ember store can replace the selected stack with updated components.

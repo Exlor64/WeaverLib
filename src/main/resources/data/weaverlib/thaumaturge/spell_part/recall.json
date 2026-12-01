@@ -1,0 +1,12 @@
+{
+  "behavior": {
+    "type": "weaverlib:recall"
+  },
+  "icon": "thaumaturge:textures/foci/blink.png",
+  "aspect": "thaumaturge:alienis",
+  "color": 10310629,
+  "complexity": 8,
+  "vis": 4,
+  "fx": "thaumaturge:rift",
+  "max_per_spell": 1
+}

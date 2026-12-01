@@ -56,7 +56,7 @@ final class LeapVis {
                 }
                 return false;
             }
-        } else if (surcharge > 0) {
+        } else if (surcharge > 0 && !caster.isCreative()) {
             try (Transaction payment = Transaction.openRoot()) {
                 float drained = AuraHelper.drainVis(caster.serverLevel(), caster.blockPosition(), surcharge, payment);
                 if (!(drained >= surcharge)) {

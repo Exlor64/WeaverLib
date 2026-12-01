@@ -1,0 +1,12 @@
+{
+  "behavior": {
+    "type": "weaverlib:mark"
+  },
+  "icon": "thaumaturge:textures/foci/rift.png",
+  "aspect": "thaumaturge:alienis",
+  "color": 10310629,
+  "complexity": 4,
+  "vis": 2,
+  "fx": "thaumaturge:rift",
+  "max_per_spell": 1
+}

@@ -20,6 +20,7 @@ final class CelestialRenderer extends EntityRenderer<CelestialEntity> {
     }
     @Override public void render(CelestialEntity e,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         double time=e.level().getGameTime()+partial;
+        if(e.role()>=CelestialEntity.REFLECT){RadiantVisuals.render(e,pose,buffers,time,partial);return;}
         if(e.role()==CelestialEntity.CHAINS){
             var out=buffers.getBuffer(ChainMesh.layer());
             double radius=e.target()==null?Math.min(4,.6+Math.log1p(e.size())):e.target().getBbWidth()*.5+.16;

@@ -1,7 +1,6 @@
 package dev.weaverlib.angel;
 
 import dev.weaverlib.compat.EmberFuel;
-import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
@@ -26,13 +25,15 @@ final class AngelFuel {
     }
 
     static boolean pay(ServerPlayer player, double cost, boolean commit) {
+        cost=AngelItems.cost(player,cost);
         double reserve = Angels.energy(player);
         if (AngelEnergy.canPay(reserve, cost)) {
             if (commit) Angels.setEnergy(player, AngelEnergy.afterPayment(reserve, cost));
             return true;
         }
         if (!Double.isFinite(cost) || cost < 0) return false;
-        var stores = ModList.get().isLoaded("embers") ? EmberFuel.stores(player) : List.<AngelPayment.Store>of();
+        var stores = AngelItems.fuel(player,EMBER_PER_GRACE.get());
+        if(ModList.get().isLoaded("embers"))stores.addAll(EmberFuel.stores(player));
         double after = AngelPayment.spend(reserve, cost, EMBER_PER_GRACE.get(), stores, commit);
         if (after < 0) return false;
         if (commit) {

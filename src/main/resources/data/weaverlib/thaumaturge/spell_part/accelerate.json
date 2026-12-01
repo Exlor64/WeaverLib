@@ -1,0 +1,32 @@
+{
+  "behavior": {
+    "type": "weaverlib:accelerate"
+  },
+  "icon": "thaumaturge:textures/foci/quicken.png",
+  "aspect": "thaumaturge:motus",
+  "color": 11890175,
+  "complexity": 8,
+  "vis": 2,
+  "max_per_spell": 1,
+  "settings": [
+    {
+      "key": "duration",
+      "min": 1,
+      "max": 30,
+      "default": 10,
+      "complexity": 0.1,
+      "vis": 0.2,
+      "name": "spell.weaverlib.chronurgia.seconds"
+    },
+    {
+      "key": "rate",
+      "min": 2,
+      "max": 8,
+      "step": 2,
+      "default": 2,
+      "complexity": 2,
+      "vis": 2,
+      "name": "spell.weaverlib.chronurgia.rate"
+    }
+  ]
+}

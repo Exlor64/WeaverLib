@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "LGL",
+    "GNG",
+    "LGL"
+  ],
+  "key": {
+    "L": {
+      "item": "minecraft:glass"
+    },
+    "G": {
+      "item": "minecraft:glowstone"
+    },
+    "N": {
+      "item": "minecraft:nether_star"
+    }
+  },
+  "result": {
+    "id": "weaverlib:uncharged_sunstone",
+    "count": 1
+  }
+}

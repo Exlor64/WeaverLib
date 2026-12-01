@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    {"id": "embers:molten_gold", "required": false},
+    {"id": "embers:flowing_molten_gold", "required": false}
+  ]
+}

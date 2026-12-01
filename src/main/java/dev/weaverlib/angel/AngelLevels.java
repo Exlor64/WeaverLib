@@ -8,7 +8,11 @@ public final class AngelLevels {
     private AngelLevels() {}
 
     public static int points(int advancements, int blessings) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) Math.max(0, advancements) + Math.max(0, blessings));
+        return points(advancements,blessings,0);
+    }
+
+    public static int points(int advancements,int blessings,int granted) {
+        return (int)Math.min(Integer.MAX_VALUE,(long)Math.max(0,advancements)+Math.max(0,blessings)+Math.max(0,granted));
     }
 
     public static int rankAt(int points) {

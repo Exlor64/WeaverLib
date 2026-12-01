@@ -59,7 +59,7 @@ public final class EternalSpells {
         });
         if (markers.size() == 1) {
             // A later hit from a carrier can start this loop only while its original cast is still authorized.
-            player.setData(SESSION, new Session(ctx.castId(), ctx.level()));
+            player.setData(SESSION, new Session(ctx.castId(), ctx.level(),LoopQuotes.capture(ctx.node(),FocusComponent.named("eternal").key(),ctx.registries()),Inscriptions.sourceId(ctx.state())!=null));
         }
     }
 
@@ -74,9 +74,9 @@ public final class EternalSpells {
         }
         if (session.pulse == null) {
             SpellContinuation continuation = ctx.continuation();
-            var subtree = Spell.empty().withRoot(SpellNode.of(Spell.ORIGIN).withChildren(continuation.nodes()));
-            var summary = Spells.analyze(subtree, null, ctx.registries(), player);
-            float vis = summary.vis();
+            var subtree = LoopQuotes.quotation(continuation.nodes(),session.quote);
+            var summary = Spells.analyze(subtree, null, ctx.registries(), session.inscribed?null:player);
+            float vis = LoopQuotes.price(summary.vis(),subtree,session.quote,ctx.registries());
             if (!summary.valid() || !Float.isFinite(vis) || vis < 0) {
                 player.removeData(SESSION);
                 return;
@@ -112,6 +112,9 @@ public final class EternalSpells {
             return;
         }
 
+        if(!dev.weaverlib.WarpComponents.checkNodes(player,pulse.continuation().nodes(),session.inscribed,true)) {
+            player.removeData(SESSION);return;
+        }
         if (!payPulse(player, session.level, pulse)) {
             player.removeData(SESSION);
             notify(player, noVisMessage(pulse.continuation().state()));
@@ -132,6 +135,7 @@ public final class EternalSpells {
             return Inscriptions.payContinuation(player, source, pulse.cost());
         }
         float cost = WarpCasting.continuationCost(pulse.continuation().state(), pulse.cost());
+        if(player.isCreative())return true;
         try (Transaction payment = Transaction.openRoot()) {
             float drained = AuraHelper.drainVis(level, player.blockPosition(), cost, payment);
             if (!(drained >= cost)) {
@@ -149,7 +153,7 @@ public final class EternalSpells {
     static boolean stopUnpaidLeap(ServerPlayer player, UUID castId, SpellState state) {
         Session session = player.getExistingData(SESSION).orElse(null);
         if (session == null || (!castId.equals(session.castId) && !castId.equals(session.repeatingCastId))) {
-            return false;
+            return ChannelSpells.stopUnpaidLeap(player,castId);
         }
         player.removeData(SESSION);
         notify(player, noVisMessage(state));
@@ -186,6 +190,11 @@ public final class EternalSpells {
         player.removeData(SESSION);
     }
 
+    public static void clearWoven(ServerPlayer player) {
+        var session=player.getExistingData(SESSION).orElse(null);
+        if(session!=null && !session.inscribed)clear(player);
+    }
+
     public static boolean halt(ServerPlayer player) {
         if (player.removeData(SESSION) == null) {
             return false;
@@ -201,17 +210,21 @@ public final class EternalSpells {
     private static final class Session {
         private final UUID castId;
         private final ServerLevel level;
+        private final LoopQuotes.Scope quote;
+        private final boolean inscribed;
         private Pulse pulse;
         private UUID repeatingCastId;
         private long nextTick;
 
         private Session() {
-            this(null, null);
+            this(null, null,new LoopQuotes.Scope(List.of(),1),false);
         }
 
-        private Session(UUID castId, ServerLevel level) {
+        private Session(UUID castId, ServerLevel level,LoopQuotes.Scope quote,boolean inscribed) {
             this.castId = castId;
             this.level = level;
+            this.quote=quote;
+            this.inscribed=inscribed;
         }
     }
 

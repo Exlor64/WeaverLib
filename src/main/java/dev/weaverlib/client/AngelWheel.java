@@ -15,10 +15,31 @@ final class AngelWheel extends Screen {
     private final int[] sequence = new int[3];
     private int count;
 
-    AngelWheel() {
-        super(Component.translatable("weaverlib.angel.wheel"));
+    private final java.util.function.BooleanSupplier held;
+    private final java.util.Set<Integer> pressed=new java.util.HashSet<>();
+    AngelWheel(java.util.function.BooleanSupplier held) {
+        super(Component.translatable("weaverlib.angel.wheel"));this.held=held;
+    }
+    @Override public void tick(){if(!held.getAsBoolean())onClose();}
+    @Override public boolean keyPressed(int key,int scan,int modifiers){
+        int part=minecraft.options.keyUp.matches(key,scan)?0:minecraft.options.keyLeft.matches(key,scan)?1:minecraft.options.keyRight.matches(key,scan)?2:-1;
+        if(part>=0){if(pressed.add(key))select(part);return true;}
+        return super.keyPressed(key,scan,modifiers);
+    }
+    @Override public boolean keyReleased(int key,int scan,int modifiers){pressed.remove(key);return super.keyReleased(key,scan,modifiers);}
+    private void select(int part){
+        if(minecraft.player==null || part<0 || part>=Angels.view(minecraft.player).rank() || count>=3)return;
+        sequence[count++]=part;
+        if(count==3){PacketDistributor.sendToServer(new AngelAction(AngelAction.INVOKE,sequence[0]*9+sequence[1]*3+sequence[2]));onClose();}
     }
 
+    @Override protected void init(){
+        pressed.clear();
+        for(var binding:java.util.List.of(minecraft.options.keyUp,minecraft.options.keyLeft,minecraft.options.keyRight)){
+            var key=binding.getKey();if(key.getType()==com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && key.getValue()>=0
+                && com.mojang.blaze3d.platform.InputConstants.isKeyDown(minecraft.getWindow().getWindow(),key.getValue()))pressed.add(key.getValue());
+        }
+    }
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -28,9 +49,9 @@ final class AngelWheel extends Screen {
         double x = mouseX - width / 2.0;
         double y = mouseY - height / 2.0;
         if (x * x + y * y < 24 * 24 || x * x + y * y > 86 * 86) return -1;
-        double angle = Math.atan2(y, x) + Math.PI / 2;
+        double angle = Math.atan2(y, x) + Math.PI * 5 / 6;
         if (angle < 0) angle += Math.TAU;
-        return Math.min(2, (int) (angle / (Math.TAU / 3)));
+        int sector=Math.min(2,(int)(angle/(Math.TAU/3)));return sector==1?2:sector==2?1:0;
     }
 
     @Override
@@ -39,17 +60,14 @@ final class AngelWheel extends Screen {
         if (button != 0 || part < 0 || minecraft.player == null || part >= Angels.view(minecraft.player).rank()) {
             return super.mouseClicked(x, y, button);
         }
-        sequence[count++] = part;
-        if (count == 3) {
-            PacketDistributor.sendToServer(new AngelAction(AngelAction.INVOKE,
-                sequence[0] * 9 + sequence[1] * 3 + sequence[2]));
-            onClose();
-        }
+        select(part);
         return true;
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+        graphics.drawCenteredString(font,Component.translatable("weaverlib.angel.wheel_controls",
+            minecraft.options.keyUp.getTranslatedKeyMessage(),minecraft.options.keyLeft.getTranslatedKeyMessage(),minecraft.options.keyRight.getTranslatedKeyMessage()),width/2,height/2-116,0xFFFFE2A0);
         int cx = width / 2;
         int cy = height / 2;
         int hover = sector(mouseX, mouseY);
@@ -57,10 +75,11 @@ final class AngelWheel extends Screen {
         var buffer = graphics.bufferSource().getBuffer(RenderType.gui());
         var matrix = graphics.pose().last().pose();
         for (int sector = 0; sector < 3; sector++) {
-            int color = sector >= rank ? 0xDE292631 : sector == hover ? 0xF29B672A : 0xED352B29;
+            int part=sector==1?2:sector==2?1:0;
+            int color = part >= rank ? 0xDE292631 : part == hover ? 0xF29B672A : 0xED352B29;
             for (int segment = 0; segment < 24; segment++) {
-                double a = -Math.PI / 2 + sector * Math.TAU / 3 + (segment + .09) * Math.TAU / 72;
-                double b = -Math.PI / 2 + sector * Math.TAU / 3 + (segment + .91) * Math.TAU / 72;
+                double a = -Math.PI * 5 / 6 + sector * Math.TAU / 3 + (segment + .09) * Math.TAU / 72;
+                double b = -Math.PI * 5 / 6 + sector * Math.TAU / 3 + (segment + .91) * Math.TAU / 72;
                 buffer.addVertex(matrix, cx + (float) Math.cos(a) * 24, cy + (float) Math.sin(a) * 24, 0).setColor(color);
                 buffer.addVertex(matrix, cx + (float) Math.cos(a) * 86, cy + (float) Math.sin(a) * 86, 0).setColor(color);
                 buffer.addVertex(matrix, cx + (float) Math.cos(b) * 86, cy + (float) Math.sin(b) * 86, 0).setColor(color);
@@ -69,7 +88,7 @@ final class AngelWheel extends Screen {
         }
         graphics.flush();
         for (int part = 0; part < 3; part++) {
-            double angle = -Math.PI / 2 + (part + .5) * Math.TAU / 3;
+            double angle = part==0?-Math.PI/2:part==1?Math.PI*5/6:Math.PI/6;
             int x = cx + (int) (Math.cos(angle) * 55);
             int y = cy + (int) (Math.sin(angle) * 55);
             int color = part < rank ? 0xFFFFE2A0 : 0xFF77717C;
@@ -83,9 +102,14 @@ final class AngelWheel extends Screen {
             int code = sequence[0] * 9 + sequence[1] * 3 + hover;
             int spell = AngelSpellRules.spell(code, rank);
             if (spell >= 0) {
-                var preview = Component.translatable(spell == AngelSpellRules.FORGE ? "weaverlib.angel.spell_preview_item" : "weaverlib.angel.spell_preview",
-                    Component.translatable(AngelSpellRules.key(spell)), AngelSpellRules.cost(spell));
+                boolean recording=dev.weaverlib.angel.DivineScroll.blankHeld(minecraft.player);
+                double base=recording && spell==AngelSpellRules.BOON?Angels.view(minecraft.player).energy()/100.0:AngelSpellRules.cost(spell);
+                double cost=base*dev.weaverlib.angel.AngelicCasting.power(minecraft.player)*(recording?1.5:1);
+                var preview = Component.translatable(recording?"weaverlib.angel.scroll_preview":spell == AngelSpellRules.BOON ? Angels.view(minecraft.player).active()?"weaverlib.angel.spell_preview_all":"weaverlib.angel.spell_preview_sacrifice" : spell == AngelSpellRules.FORGE ? "weaverlib.angel.spell_preview_item" : "weaverlib.angel.spell_preview",
+                    Component.translatable(AngelSpellRules.key(spell)),String.format(java.util.Locale.ROOT,"%.2f",dev.weaverlib.angel.AngelItems.cost(minecraft.player,cost)));
                 graphics.drawCenteredString(font, preview, cx, cy + 118, 0xFFFFE2A0);
+                if(!Angels.view(minecraft.player).active())graphics.drawCenteredString(font,
+                    Component.translatable("weaverlib.angel.human_spell_hint"),cx,cy+131,0xFFBDAF91);
             }
         }
         for (int i = 0; i < 3; i++) {

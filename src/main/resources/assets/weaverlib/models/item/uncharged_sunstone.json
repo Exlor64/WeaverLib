@@ -1,0 +1,29 @@
+{
+  "parent": "weaverlib:item/sunstone_charge_0",
+  "overrides": [
+    {
+      "predicate": {
+        "weaverlib:sun_charge": 0.25
+      },
+      "model": "weaverlib:item/sunstone_charge_1"
+    },
+    {
+      "predicate": {
+        "weaverlib:sun_charge": 0.5
+      },
+      "model": "weaverlib:item/sunstone_charge_2"
+    },
+    {
+      "predicate": {
+        "weaverlib:sun_charge": 0.75
+      },
+      "model": "weaverlib:item/sunstone_charge_3"
+    },
+    {
+      "predicate": {
+        "weaverlib:sun_charge": 1.0
+      },
+      "model": "weaverlib:item/sunstone_charge_4"
+    }
+  ]
+}

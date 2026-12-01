@@ -1,0 +1,12 @@
+{
+  "behavior": {"type": "weaverlib:channel"},
+  "icon": "thaumaturge:textures/foci/quicken.png",
+  "aspect": "thaumaturge:motus",
+  "color": 10310629,
+  "complexity": 4,
+  "max_per_spell": 1,
+  "settings": [
+    {"key": "duration", "min": 1, "max": 10, "default": 3, "name": "spell.weaverlib.channel.seconds"},
+    {"key": "mode", "min": 0, "max": 1, "default": 0, "name": "spell.weaverlib.channel.mode", "labels": ["spell.weaverlib.channel.sustained", "spell.weaverlib.channel.charged"]}
+  ]
+}

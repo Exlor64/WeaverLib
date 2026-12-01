@@ -8,6 +8,7 @@ public final class AngelFeathers {
     public record Feather(int index, double span, double start, double width, double length, double lean,
                           int normalColor, boolean covert) {}
     public static final List<Feather> ALL = layout();
+    public static final int GOLD_COUNT = 5;
     private AngelFeathers() {}
 
     private static List<Feather> layout() {
@@ -29,7 +30,22 @@ public final class AngelFeathers {
             ^ (side < 0 ? 0x6A09E667F3BCC909L : 0xBB67AE8584CAA73BL));
     }
 
-    public static int pyraColor(Feather feather) {
+    /** Exactly five scattered accents per wing, stable across frames, clients and reconnects. */
+    public static long goldMask(long seed) {
+        long mask = 0;
+        for (long n = 0; Long.bitCount(mask) < GOLD_COUNT; n++) {
+            int index = (int)Math.floorMod(mix(seed + n * 0x9E3779B97F4A7C15L), ALL.size());
+            mask |= 1L << index;
+        }
+        return mask;
+    }
+
+    public static boolean golden(long mask, Feather feather) { return (mask & 1L << feather.index()) != 0; }
+
+    public static int pyraColor(Feather feather) { return pyraColor(feather,false); }
+
+    public static int pyraColor(Feather feather, boolean gold) {
+        if (gold) return feather.index() % 2 == 0 ? 0xFFDE8C : 0xEBC064;
         return switch (feather.index() % 4) {
             case 0 -> 0xD03E31;
             case 1 -> 0xC0342F;
@@ -54,6 +70,23 @@ public final class AngelFeathers {
         double born = growth(joints, feather);
         return joints.surface(feather.span() + feather.lean() * born * along * along + spanOffset,
             feather.start() + feather.length() * born * along);
+    }
+
+    public static void point(AngelWingMotion.Joints joints,Feather feather,double along,double spanOffset,double[] result,int offset) {
+        double born=growth(joints,feather);
+        joints.surface(feather.span()+feather.lean()*born*along*along+spanOffset,
+            feather.start()+feather.length()*born*along,result,offset);
+    }
+
+    /** Same finite-difference normal, using caller-owned output and twelve scratch coordinates. */
+    public static void normal(AngelWingMotion.Joints joints,Feather feather,double along,double[] result,double[] scratch) {
+        point(joints,feather,along,-.003,scratch,0);point(joints,feather,along,.003,scratch,3);
+        point(joints,feather,along-.01,0,scratch,6);point(joints,feather,along+.01,0,scratch,9);
+        double ax=scratch[3]-scratch[0],ay=scratch[4]-scratch[1],az=scratch[5]-scratch[2];
+        double bx=scratch[9]-scratch[6],by=scratch[10]-scratch[7],bz=scratch[11]-scratch[8];
+        double x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,length=Math.sqrt(x*x+y*y+z*z);
+        if(length<1e-8){result[0]=0;result[1]=0;result[2]=1;}
+        else {result[0]=x/length;result[1]=y/length;result[2]=z/length;}
     }
 
     public static AngelWingMotion.Point normal(AngelWingMotion.Joints joints, Feather feather, double along) {

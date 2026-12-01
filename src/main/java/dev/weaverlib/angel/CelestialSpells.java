@@ -62,12 +62,13 @@ public final class CelestialSpells {
     private static final ResourceLocation SLOW=ResourceLocation.fromNamespaceAndPath(WeaverLib.ID,"holy_seal_strain");
     private static final TagKey<EntityType<?>> ALIGNED=TagKey.create(Registries.ENTITY_TYPE,ResourceLocation.fromNamespaceAndPath(WeaverLib.ID,"angel_aligned"));
     static final Set<CelestialEntity> ACTIVE=new HashSet<>();
-    private record Pact(LivingEntity a,LivingEntity b,DamoclesContract contract) {}
+    private record Pact(LivingEntity a,LivingEntity b,DamoclesContract contract,double power) {}
     private static final Map<UUID,Pact> PACTS=new HashMap<>();
     private static final Map<UUID,RetaliationLedger> REVENGE=new HashMap<>();
     private CelestialSpells() {}
     static void register(IEventBus bus) {
         ENTITIES.register(bus);EFFECTS.register(bus);DATA.register(bus);
+        RadiantSpells.register(bus);
         NeoForge.EVENT_BUS.addListener(PaladinOaths::commands);
         NeoForge.EVENT_BUS.addListener(PaladinOaths::clone);
         NeoForge.EVENT_BUS.addListener(CelestialSpells::tick);
@@ -80,8 +81,11 @@ public final class CelestialSpells {
     public static double flightScale(Player p) {return 1-Math.clamp(p.getExistingData(STRAIN).orElse(0F),0,.9);}
     public static boolean day(ServerPlayer p) {return p.level().dimensionType().hasSkyLight() && !p.level().dimensionType().hasFixedTime() && CelestialRules.daylight(p.level().getDayTime());}
     public static boolean recharging(ServerPlayer p) {
-        return day(p) && ACTIVE.stream().anyMatch(e->!e.isRemoved() && e.role()==CelestialEntity.SKY && e.owner()==p && e.level()==p.level()
-            && e.position().distanceToSqr(p.position())<=8*8);
+        return rechargeBonus(p)>0;
+    }
+    public static double rechargeBonus(ServerPlayer p) {
+        return !day(p)?0:ACTIVE.stream().filter(e->!e.isRemoved() && e.role()==CelestialEntity.SKY && e.owner()==p && e.level()==p.level()
+            && e.position().distanceToSqr(p.position())<=8*8).mapToDouble(CelestialEntity::power).max().orElse(0);
     }
     static void message(ServerPlayer p,String text) {p.displayClientMessage(Component.literal(text),true);}
     static DamageSource damage(ServerPlayer owner,String path) {
@@ -113,20 +117,21 @@ public final class CelestialSpells {
         return true;
     }
     private static boolean paidAnchor(ServerPlayer p,CelestialEntity e,double cost) {
-        if(!AngelFuel.pay(p,cost,false)){e.discard();return false;}
+        if(!AngelicCasting.canPay(p,cost,e.power())){e.discard();return false;}
         if(!add(e))return false;
-        if(!Angels.pay(p,cost)){e.discard();return false;}
+        if(!AngelicCasting.pay(p,cost,e.power())){e.discard();return false;}
         return true;
     }
     static void cast(ServerPlayer p,int spell,long now) {
+        if(spell>=AngelSpellRules.REFLECT){RadiantSpells.cast(p,spell);return;}
         switch(spell) {
             case AngelSpellRules.OATH -> PaladinOaths.cast(p);
             case AngelSpellRules.WORLD_BIND -> worldBind(p);
             case AngelSpellRules.SEAL -> seal(p);
             case AngelSpellRules.DAMOCLES -> damocles(p);
             case AngelSpellRules.RETALIATION -> {
-                if(p.hasEffect(RETALIATION) || !Angels.pay(p,60))return;
-                REVENGE.put(p.getUUID(),new RetaliationLedger());p.addEffect(new MobEffectInstance(RETALIATION,CelestialRules.RETALIATION_TICKS,0,false,false));
+                if(p.hasEffect(RETALIATION) || !AngelicCasting.pay(p,60))return;
+                AngelicCasting.remember(p,"retaliation");REVENGE.put(p.getUUID(),new RetaliationLedger());p.addEffect(new MobEffectInstance(RETALIATION,CelestialRules.RETALIATION_TICKS,0,false,false));
             }
             case AngelSpellRules.SKY -> {
                 if(!day(p)){message(p,"The sky will only answer during the day.");return;}
@@ -140,6 +145,17 @@ public final class CelestialSpells {
             case AngelSpellRules.HOLY_BLAST -> blast(p);
             default -> { }
         }
+    }
+    static double scrollBudget(ServerPlayer p,int spell,double fallback) {
+        if(spell==AngelSpellRules.WORLD_BIND) {
+            var ship=dev.weaverlib.compat.SableBindings.aim(p,32);
+            Entity aimed=aim(p,32,e->e instanceof LivingEntity living && Angels.canHit(p,living));
+            Vec3 at=aimed!=null?dev.weaverlib.compat.SableBindings.global(p.level(),aimed.position()):ship!=null?ship.world():p.serverLevel().clip(new ClipContext(p.getEyePosition(),p.getEyePosition().add(p.getLookAngle().scale(32)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getLocation();
+            long count=p.serverLevel().getEntitiesOfClass(LivingEntity.class,new AABB(at,at).inflate(6),e->Angels.canHit(p,e) && e.distanceToSqr(at)<=36 && p.hasLineOfSight(e) && !alreadyPinned(e) && !e.isPassenger()).stream().limit(8).count();
+            return Math.max(fallback,(count==0?0:100+Math.max(0,count-1)*40)+(ship==null?0:100*CelestialRules.scale(ship.bounds().getXsize()*ship.bounds().getYsize()*ship.bounds().getZsize())));
+        }
+        if(spell==AngelSpellRules.SEAL){Entity target=aim(p,32,e->!(e instanceof ChainBinding) && !(e instanceof CelestialEntity));var ship=target==null?dev.weaverlib.compat.SableBindings.aim(p,32):null;var box=target!=null?target.getBoundingBox():ship!=null?ship.bounds():null;return box==null?fallback:CelestialRules.sealCost(CelestialRules.scale(box.getXsize()*box.getYsize()*box.getZsize()));}
+        return fallback;
     }
     public static boolean pinned(Player p) {
         if(p.level().isClientSide)return !p.level().getEntitiesOfClass(CelestialEntity.class,p.getBoundingBox().inflate(2),
@@ -158,7 +174,7 @@ public final class CelestialSpells {
             .sorted(java.util.Comparator.comparingDouble(e->e.distanceToSqr(at))).limit(8).toList();
         if(targets.isEmpty() && ship==null){message(p,"No creatures or moving constructs are within reach.");return;}
         double cost=(targets.isEmpty()?0:100+Math.max(0,targets.size()-1)*40)+(ship!=null?100*CelestialRules.scale(ship.bounds().getXsize()*ship.bounds().getYsize()*ship.bounds().getZsize()):0);
-        if(!AngelFuel.pay(p,cost,false))return;
+        if(!AngelicCasting.canPay(p,cost))return;
         var created=new ArrayList<CelestialEntity>();
         for(Entity t:targets)created.add(make(p,CelestialEntity.CHAINS,t,t.position(),1,CelestialRules.CHAIN_TICKS));
         if(ship!=null) {
@@ -168,7 +184,7 @@ public final class CelestialSpells {
             proxy.joint(lock);proxy.construct(ship.id());created.add(proxy);
         }
         for(var e:created)if(!add(e)){for(var old:created)old.discard();return;}
-        if(!Angels.pay(p,cost))for(var e:created)e.discard();
+        if(!AngelicCasting.pay(p,cost))for(var e:created)e.discard();
     }
     private static void seal(ServerPlayer p) {
         Entity target=aim(p,32,e->!(e instanceof ChainBinding) && !(e instanceof CelestialEntity));
@@ -180,7 +196,7 @@ public final class CelestialSpells {
         AABB box=target!=null?target.getBoundingBox():ship.bounds();
         double scale=CelestialRules.scale(box.getXsize()*box.getYsize()*box.getZsize());
         double cost=CelestialRules.sealCost(scale);
-        if(!AngelFuel.pay(p,cost,false))return;
+        if(!AngelicCasting.canPay(p,cost))return;
         var e=make(p,CelestialEntity.SEAL,target,target!=null?target.position():new Vec3(ship.bounds().getCenter().x,ship.bounds().minY,ship.bounds().getCenter().z),scale,CelestialRules.SEAL_TICKS);
         if(ship!=null){var lock=SableBindings.lock(ship);if(lock==null){message(p,"That ship resists the seal.");return;}e.joint(lock);e.construct(ship.id());}
         paidAnchor(p,e,cost);
@@ -188,8 +204,8 @@ public final class CelestialSpells {
     private static void damocles(ServerPlayer p) {
         Entity hit=aim(p,32,e->e instanceof LivingEntity t && Angels.canHit(p,t));
         if(!(hit instanceof LivingEntity t) || PACTS.containsKey(p.getUUID()) || PACTS.containsKey(t.getUUID()))return;
-        if(!Angels.pay(p,75))return;
-        Pact pact=new Pact(p,t,new DamoclesContract(p.getUUID(),t.getUUID()));PACTS.put(p.getUUID(),pact);PACTS.put(t.getUUID(),pact);
+        if(!AngelicCasting.pay(p,75))return;
+        Pact pact=new Pact(p,t,new DamoclesContract(p.getUUID(),t.getUUID()),AngelicCasting.power(p));PACTS.put(p.getUUID(),pact);PACTS.put(t.getUUID(),pact);
         for(LivingEntity who:new LivingEntity[]{p,t}) {
             who.addEffect(new MobEffectInstance(DAMOCLES,CelestialRules.DAMOCLES_TICKS,0,false,false));
             add(make(p,CelestialEntity.SWORD,who,who.position(),1,CelestialRules.DAMOCLES_TICKS));
@@ -201,6 +217,7 @@ public final class CelestialSpells {
     private static void incoming(LivingIncomingDamageEvent e) {
         if(e.getEntity().level().isClientSide || !(e.getSource().getEntity() instanceof LivingEntity attacker) || attacker==e.getEntity() || !attacker.hasEffect(RETALIATION))return;
         var ledger=REVENGE.get(attacker.getUUID());double bonus=ledger==null?0:ledger.bonus(e.getEntity().getUUID());
+        if(attacker instanceof ServerPlayer p)bonus*=AngelicCasting.remembered(p,"retaliation");
         if(bonus>0)e.setAmount((float)Math.min(Float.MAX_VALUE/4,e.getAmount()+bonus));
     }
     private static void damaged(LivingDamageEvent.Post e) {
@@ -219,17 +236,17 @@ public final class CelestialSpells {
         if(pact!=null && attacker.hasEffect(DAMOCLES) && pact.contract.violate(attacker.getUUID())) {
             end(pact); // Remove both sides before delivering the verdict, preventing recursion or a second winner.
             var holder=attacker.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(ResourceKey.create(Registries.DAMAGE_TYPE,ResourceLocation.fromNamespaceAndPath(WeaverLib.ID,"damocles")));
-            attacker.hurt(new DamageSource(holder),50);
+            attacker.hurt(new DamageSource(holder),(float)(50*pact.power));
         }
     }
     private static void blast(ServerPlayer p) {
-        if(!Angels.pay(p,150))return;
+        if(!AngelicCasting.pay(p,150))return;
         Vec3 start=p.getEyePosition(),forward=p.getLookAngle(),end=start.add(forward.scale(32));
         Vec3 right=forward.cross(new Vec3(0,1,0));if(right.lengthSqr()<.01)right=new Vec3(1,0,0);right=right.normalize();
         Vec3 up=right.cross(forward).normalize();
         for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++) {
             Vec3 from=start.add(right.scale(x*.65)).add(up.scale(y*.65)),to=end.add(right.scale(x*.65)).add(up.scale(y*.65));
-            for(int blocks=0;blocks<64;blocks++) {
+            for(int blocks=0;blocks<(int)(64*AngelicCasting.power(p));blocks++) {
                 var hit=p.serverLevel().clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
                 if(hit.getType()!=HitResult.Type.BLOCK)break;
                 var pos=hit.getBlockPos();if(!p.serverLevel().hasChunkAt(pos))break;
@@ -240,14 +257,14 @@ public final class CelestialSpells {
             }
         }
         for(Entity t:p.serverLevel().getEntities(p,new AABB(start,end).inflate(2),e->e.isAlive() && !e.isSpectator() && (!(e instanceof CelestialEntity a) || a.role()==CelestialEntity.CHAINS))) {
-            if(!p.isAlive() || !Angels.view(p).active())break;
+            if(!p.isAlive() || !AngelicCasting.ready(p))break;
             if(t instanceof LivingEntity living && !Angels.canHit(p,living))continue;
             double along=Math.clamp(t.getBoundingBox().getCenter().subtract(start).dot(forward),0,32);
             if(!p.hasLineOfSight(t) || t.getBoundingBox().getCenter().distanceToSqr(start.add(forward.scale(along)))>Math.pow(1.25+t.getBbWidth()*.5,2))continue;
-            boolean hit=t.hurt(damage(p,"celestial_fire"),32);
+            boolean hit=t.hurt(damage(p,"celestial_fire"),(float)(32*AngelicCasting.power(p)));
             if(hit)t.igniteForSeconds(6);
             if(!t.isRemoved()) {
-                t.setDeltaMovement(t.getDeltaMovement().add(forward.scale(2)).add(0,.4,0));t.hurtMarked=true;
+                t.setDeltaMovement(t.getDeltaMovement().add(forward.scale(2*AngelicCasting.power(p))).add(0,.4*AngelicCasting.power(p),0));t.hurtMarked=true;
                 if(t instanceof ServerPlayer target)target.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(target));
             }
         }
@@ -263,7 +280,7 @@ public final class CelestialSpells {
         REVENGE.keySet().removeIf(id->{var p=e.getServer().getPlayerList().getPlayer(id);return p==null || !p.hasEffect(RETALIATION);});
         for(ServerPlayer p:e.getServer().getPlayerList().getPlayers()) {
             float slow=(float)ACTIVE.stream().filter(a->a.owner()==p && a.role()==CelestialEntity.SEAL).mapToDouble(a->CelestialRules.sealSlow(a.size())).max().orElse(0);
-            if(!Angels.view(p).active())slow=0;
+            if(!AngelicCasting.ready(p) && ACTIVE.stream().noneMatch(a->a.owner()==p && a.role()==CelestialEntity.SEAL && a.scroll!=null))slow=0;
             if(p.getData(STRAIN)!=slow) {
                 p.setData(STRAIN,slow);var speed=p.getAttribute(Attributes.MOVEMENT_SPEED);speed.removeModifier(SLOW);
                 if(slow>0)speed.addTransientModifier(new AttributeModifier(SLOW,-slow,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
@@ -271,7 +288,8 @@ public final class CelestialSpells {
         }
     }
     static void endForm(ServerPlayer p) {
-        for(var a:List.copyOf(ACTIVE))if(a.owner()==p && a.role()!=CelestialEntity.SWORD)a.discard();
+        RadiantSpells.endForm(p);
+        for(var a:List.copyOf(ACTIVE))if(a.owner()==p && a.role()!=CelestialEntity.SWORD && a.scroll==null)a.discard();
         p.setData(STRAIN,0F);var speed=p.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SLOW);
     }
     private static void logout(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent e) {
@@ -280,6 +298,7 @@ public final class CelestialSpells {
     }
     private static void login(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent e) {
         e.getEntity().removeEffect(DAMOCLES);e.getEntity().removeEffect(RETALIATION);
+        if(e.getEntity() instanceof ServerPlayer p)RadiantSpells.endForm(p);
         var speed=e.getEntity().getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null)speed.removeModifier(SLOW);
         e.getEntity().setData(STRAIN,0F);
     }

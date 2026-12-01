@@ -7,7 +7,7 @@ An initial rune and incantation mod for Minecraft 1.21.1, NeoForge 21.1.256, and
 Run `gradlew.bat build` on Windows or `./gradlew build` on Linux/macOS with a Java 21 JDK. Install the JAR from `build/libs` on the server and each client alongside [Thaumaturge 1.1.0 for NeoForge 1.21.1](https://www.curseforge.com/minecraft/mc-mods/thaumaturge/files/9452543), Curios, and Lithostitched. Gradle downloads the pinned development dependencies. For development launches, use `gradlew.bat runClient` or `gradlew.bat runServer` with Java 21. `build` also runs the standalone angel progression and payment checks (`angelRulesTest`).
 ## Angel form — first playable form
 
-Becoming an angel requires **25 completed gameplay advancements**. This is an eligibility requirement; reaching it does not transform or awaken a player automatically. Operators can use `/weaverangel grant <player>` once eligible while the acquisition ritual is being designed. Completed advancements with a display count, including modded advancements; recipes and internal advancements without a display do not. Existing Sol owners retain their angel access and reserve. A newly awakened angel starts with a full reserve. The old Sun Stone item ID is retained for existing worlds.
+Becoming an angel requires **25 completed gameplay advancements**. This is an eligibility requirement; reaching it does not transform or awaken a player automatically. Natural awakening requires dying in Embers molten gold with Slow Falling active and then respawning; paladins are excluded. Operators can use `/weaverangel grant <player>` once eligible for testing. Completed advancements with a display count, including modded advancements; recipes and internal advancements without a display do not. Existing Sol owners retain their angel access and reserve. A newly awakened angel starts with a full reserve. The old Sun Stone item ID is retained for existing worlds.
 
 Progression is completed advancements plus Prime blessings. Existing angels become **Archangels at 75** and **Seraphim at 150**, with four and six wings respectively. Their capacities are 300 and 525 Grace, and sunlight regeneration is 2.8 and 4.2 Grace per second (base Angel: 150 and 1.4). Rank promotions are permanent; increasing capacity does not refill the reserve. `/weaverangel status` shows your advancement, blessing, progression and rank totals.
 
@@ -185,3 +185,54 @@ Goety's stored Soul Energy pays first. Each missing unit takes one percentage po
 Personal soul scales maximum health, attack damage, movement speed, attack speed and world color saturation. It recovers by **one percentage point every 30 seconds of active play**. Goety Soul Energy gains repair the personal reserve first and deposit the remainder in native storage. Recovery restores your health cap and leaves current health at its existing value.
 
 Unwritten angel combinations: **DRD, DRR, PDR, PPR, PRP, RDR, RPD, RPP, RPR, RRP**.
+
+
+## Current release: 0.2.50
+
+Recovered source for 0.2.49 is preserved from the original development workspace and matches the delivered JAR byte-for-byte by SHA-256. This recovery release retains those features and adds complexity-scaled Temporary Warp plus the approved Warp penalties.
+
+Each successful direct rune or incantation cast gains `ceil(complexity / 10)` Temporary Warp, from 1 to 8 at the native Greater Focus maximum of 75 complexity. Channeled spells gain Warp once, on their first successful pulse. An inscription activation does not generate additional Warp; binding an inscription keeps its existing fixed gain of 20.
+
+Warp's stat score is `Normal Warp × 100 + Temporary Warp`; Permanent Warp does not contribute. Maximum health and armor each receive a multiplicative reduction of **0.25% per score point**, capped at **80%**. For example, 2 Normal plus 30 Temporary Warp gives 230 points and reduces both stats by 57.5%; the cap begins at 320 points. The rule suite checks the conversion and gain boundaries. These effects still need in-game validation in a NeoForge pack.
+
+Install matching **0.2.50** on the server and clients. Release archives omit README files.
+
+## Recovered release notes: 0.2.41
+
+All 27 angel invocation combinations are implemented, including Reflective Shield, Hurricane Wings, Vis Sink, Flaming Barricade, Holy Light, Holy Armor, Solar Gateway, Divine Boon, Divine Curse and Retributive Smite.
+
+Holy Armor costs 120 Grace to activate, halves incoming damage and drains three Grace per point of incoming damage. Divine Boon requires at least 300 personal Grace and spends the entire reserve; it grants Strength III, Resistance II, Regeneration III, Speed II and Haste II for 60 seconds at 300 Grace, scaling to 105 seconds at 525. Crouch to bless yourself, otherwise aim at a target within 32 blocks. Divine Curse costs 75 Grace and weakens targets in direct sunlight for 60 seconds. Retributive Smite costs 125 Grace and, for five seconds, smites each damaging attacker for 30 damage with four seconds of ignition; retaliation does not recursively trigger itself.
+
+Pyra restores the 0.2.17 crimson/burnt orange palette and stable gold accents while retaining subsequent animations and combat. Cosmetic shackle chains use damped tick-based simulation and interpolated rendering, with reduced collision work and stable link orientation. Wrist and ankle shackles sit 0.04 blocks higher. Flaming Barricade has an arched, tapered flame silhouette.
+
+Learning a native Thaumaturge spell component in the journal reveals its matching rune in the guide. All 49 visible native component research/stage gates are supported, including backfill on login, respawn, dimension changes and datapack synchronization. Research updates are processed after progress commits. Canceled research does not unlock entries, and discovering a guide entry does not grant casting access.
+
+The exact command tag `paladin` blocks Weaver spells, inscriptions, Curios activation, the Weaver Goety bridge, Eternal/delayed woven spells, angel awakening and angel invocation. Applying it ends active angel forms, granted flight and anchored spells. Operator grants/stage overrides and Prime appointment/blessings also respect the restriction. Learned runes and prior angel progression are retained. Remove the tag to restore access under the usual requirements. Ordinary native Thaumaturge casting is available unless a spell contains Weaver-specific parts.
+
+Natural awakening requires 25 completed gameplay advancements, then dying in source or flowing Embers Re-Ignited molten gold while Slow Falling is active. Angel status is awarded on respawn after a confirmed death; canceled deaths and totem saves do not qualify. Paladins cannot qualify. Newly awakened angels start with a full reserve; invoke Sanctus three times to transform. Embers remains optional.
+
+0.2.41 fixes the startup failure caused by registering against the abstract Thaumaturge ResearchEvent class. The integration now registers concrete Completed, StageAdvanced and Unlocked events. Compilation, registration regression checks and existing rule checks pass; full pack startup and the ritual need in-game verification.
+
+Install matching 0.2.41 on server and clients. Release archives omit README files. This project copy is retained for reference.
+
+
+## Human-form angel spells — 0.2.42
+
+Awakened angels can invoke their rank-unlocked angel spells while human. Human-form invocations cost 75% of their normal Grace price, including fractional costs, scaled multi-target prices and ongoing spell drain. Transformation, wing combat and flight keep their existing fees and require their proper form.
+
+Damage, healing, knockback, armor mitigation, curse penalties, retaliation, chain health, Vis displacement and the sky tear's extra regeneration use 75% cast strength. Lasting spells remember their cast strength and upkeep price when the caster transforms afterward. Recall gates, Holy Seals, Reflective Shields, fire barriers and light orbs instead have 75% duration. Cleanse has 75% reach. Divine Forge processes up to 75% of the held stack per invocation, with a minimum of one item; output recipes stay the same. Human Hurricane Wings provides a reduced gust attack with an empty-hand left click, without granting flight or permanent wings.
+
+Human Holy Armor prevents 37.5% of incoming damage. A ten-damage hit deals 6.25 and spends 22.5 Grace. A Seraphim human Smite deals 22.5 damage and costs 18.75 Grace. Normal transformed spell behavior remains unchanged.
+
+Divine Boon retains its personal-Grace rule: human casters need at least 225 personal Grace, sacrifice 75% of their current reserve, and grant buffs for 75% of the usual duration. A human with 300 Grace spends 225, keeps 75, and grants 45 seconds. Transformed angels still need at least 300 and sacrifice their entire reserve. Ember cannot replace this personal minimum or sacrifice.
+
+Other invocations spend personal Grace first and cover any shortfall from supported carried Ember storage, including when personal Grace is zero. The default exchange remains 100 Ember per Grace, adjustable in the server config. Insufficient total fuel cancels payment without draining carried stores. Human form has no automatic form upkeep or sunlight regeneration. Paladin restrictions, rank unlocks and ordinary targeting protections remain in effect.
+
+The wheel previews discounted prices and explains human-form strength. Install matching 0.2.42 on server and clients. README files remain excluded from release JARs.
+
+
+## Block-work fix — 0.2.43
+
+Break + Beam no longer requires a separate charged hotbar Vis device after a Weaver cast. The per-block payment bridge also covers Ward, Exchange and the erosion actions used by Earth and Terra/Perditio Burst. Rune/incantation work uses ambient Vis at the existing multiplier; inscribed work uses its original battery. Deferred jobs retain permission, lifecycle and fuel checks. Mining uses a suitable virtual harvesting tool when necessary, with native Silk Touch/Fortune settings. Native focus casts keep their original behavior.
+
+Plan still reads a held caster's area settings. Exchange still needs a remembered block and replacement blocks in inventory; both hands are supported. These selection requirements are checked before casting. See docs/thaumaturge-components.md for the component audit. Install 0.2.43 on server and clients. README files remain excluded from release JARs.

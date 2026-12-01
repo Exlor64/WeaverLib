@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "weaverlib:angel_circle"
+    "weaverlib:angel_circle",
+    "weaverlib:retributive_smite"
   ]
 }

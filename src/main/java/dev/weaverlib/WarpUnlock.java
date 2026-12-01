@@ -63,7 +63,7 @@ public final class WarpUnlock {
     static {
         var builder = new ModConfigSpec.Builder();
         REQUIRED_WARP = builder.comment(
-            "Normal plus Permanent Thaumaturge Warp required to permanently learn rune and word casting.",
+            "Normal plus Permanent plus Temporary Thaumaturge Warp required to permanently learn rune and word casting.",
             "Goety lichdom also unlocks casting when Goety is installed.",
             "Set to 0 to allow casting without earning the unlock."
         ).defineInRange("requiredWarp", 50, 0, Integer.MAX_VALUE);
@@ -82,17 +82,18 @@ public final class WarpUnlock {
     }
 
     public static boolean canOpenCanvas(Player player) {
-        return player.getExistingData(CANVAS_ACCESS).orElse(false);
+        return !PaladinRestrictions.blocked(player) && player.getExistingData(CANVAS_ACCESS).orElse(false);
     }
 
     public static boolean hasAllRunes(Player player) {
         return player.getExistingData(ALL_RUNES).orElse(false);
     }
 
-    private static void syncCanvasAccess(ServerPlayer player) {
+    static void syncCanvasAccess(ServerPlayer player) {
         boolean unlocked = check(player, false);
-        if (canOpenCanvas(player) != unlocked) {
+        if (player.getExistingData(CANVAS_ACCESS).orElse(false) != unlocked) {
             player.setData(CANVAS_ACCESS, unlocked);
+            if(unlocked)ResearchRunes.queue(player);
         }
     }
 
@@ -156,7 +157,8 @@ public final class WarpUnlock {
         target.setData(UNLOCKED, unlocked);
         syncCanvasAccess(target);
         if (!unlocked) {
-            EternalSpells.clear(target);
+            EternalSpells.clearWoven(target);
+            dev.weaverlib.spell.ChannelSpells.clearWoven(target);
         }
         target.removeData(REVELATION);
         target.sendSystemMessage(Component.translatable(unlocked
@@ -197,6 +199,7 @@ public final class WarpUnlock {
     }
 
     public static boolean check(ServerPlayer player, boolean showProgress) {
+        if(!PaladinRestrictions.allow(player,showProgress))return false;
         int required = REQUIRED_WARP.get();
         // An absent attachment means natural progression. Stored false means an explicit operator lock.
         if (player.hasData(UNLOCKED)) {
@@ -214,18 +217,21 @@ public final class WarpUnlock {
         }
 
         var warp = WarpHelper.getWarp(player);
-        long current = (long) warp.get(WarpType.NORMAL) + warp.get(WarpType.PERMANENT);
+        long current = AccessRules.warpProgress(warp.get(WarpType.NORMAL),warp.get(WarpType.PERMANENT),warp.get(WarpType.TEMPORARY));
         if (current >= required) {
             return grantNaturalUnlock(player, false);
         }
         if (showProgress) {
-            player.displayClientMessage(Component.translatable("weaverlib.warp_locked", current, required), true);
+            // Existing 0.2.44 clients label the old translation as Normal + Permanent only.
+            player.displayClientMessage(Component.literal("Rune and word casting is locked. Total Warp (including Temporary): "
+                + current + "/" + required + "."), true);
         }
         return false;
     }
     private static boolean grantNaturalUnlock(ServerPlayer player, boolean lich) {
         player.setData(UNLOCKED, true);
         player.setData(REVELATION, new Revelation(player.tickCount + 1, false, lich));
+        ResearchRunes.queue(player);
         return true;
     }
 

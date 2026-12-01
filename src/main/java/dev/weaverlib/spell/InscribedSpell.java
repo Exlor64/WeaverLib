@@ -14,7 +14,7 @@ public record InscribedSpell(UUID id, Either<Spell, RuneSpell> spell, String wor
     public static final Codec<InscribedSpell> CODEC = RecordCodecBuilder.create(instance -> instance.group(
         UUIDUtil.CODEC.fieldOf("id").forGetter(InscribedSpell::id),
         Codec.either(Spell.CODEC, RuneSpell.CODEC).fieldOf("spell").forGetter(InscribedSpell::spell),
-        Codec.string(1, 2048).fieldOf("words").forGetter(InscribedSpell::words),
+        Codec.string(1, 16384).fieldOf("words").forGetter(InscribedSpell::words),
         Codec.BOOL.fieldOf("efficient").forGetter(InscribedSpell::efficient),
         Codec.BOOL.optionalFieldOf("added_battery").forGetter(InscribedSpell::addedBattery),
         Codec.intRange(1, 99).optionalFieldOf("original_stack_size").forGetter(InscribedSpell::originalStackSize)
@@ -25,10 +25,10 @@ public record InscribedSpell(UUID id, Either<Spell, RuneSpell> spell, String wor
     }
 
     public double multiplier() {
-        return efficient ? 1.2 : 1.5;
+        return dev.weaverlib.angel.DivineItemRules.inscriptionMultiplier(efficient);
     }
 
     public int cost(float normalVis) {
-        return (int) Math.ceil(normalVis * multiplier());
+        return dev.weaverlib.angel.DivineItemRules.inscriptionCost(normalVis,efficient);
     }
 }
