@@ -1,6 +1,11 @@
+Warning: truncated output (original token count: 4343)
+Total output lines: 156
+
 # Thaumaturge components in WeaverLib
 
-This reference covers the player-facing spell parts in Thaumaturge 1.1.0. WeaverLib runs the original spell behaviors, sounds, particles, carriers and continuations. Research, aspect discoveries and native compatibility checks apply. Each cast uses the native Vis quote and the caster's local aura. The casting budget matches the Greater Focus: 75 complexity, depth 14, four branches and four repeats. The canvas and chat accept up to 64 drawn or spoken parts in one spell. Inscribe occupies one drawn slot. Successful native casts follow the native cooldown, including Quicken's reductions below one second. Creative players do not spend Vis; research, access and source-item requirements still apply.
+This reference covers the player-facing spell parts in Thaumaturge 1.1.0. WeaverLib runs the original spell behaviors, sounds, particles, carriers and continuations. Research, aspect discoveries and native compatibility checks apply. Each cast uses the native Vis quote and the caster's local aura. Ordinary canvas and chat casts have no WeaverLib complexity ceiling, but retain native graph-shape limits of depth 14, four branches and four repeats. Focus spells bound to inscribed items are limited to 65 total complexity and retain those same graph-shape limits. The canvas and chat accept up to 64 drawn or spoken parts in one spell. Inscribe occupies one drawn slot. Successful native casts follow the native cooldown, including Quicken's reductions below one second. Creative players do not spend Vis; research, access and source-item requirements still apply.
+
+When Neo Vitae is installed, each Neo Vitae item in an armor or hand slot reduces the ordinary complexity ceiling by 10 from a triggered baseline of 75. Every 100 Essentia Vitae actually spent from the player's Anima adds one more point of reduction for 15 minutes; each new point resets the timer, and the penalty clears when it expires. These reductions also lower the 65-point ceiling for inscribed focus spells. See [Neo Vitae compatibility](neovitae-compatibility.md) for details.
 
 ## Using the components
 
@@ -64,23 +69,7 @@ The default is **bold**. A numeric range is inclusive and accepts only the liste
 | `aura` | `ambitus` | Delivers to nearby targets other than the caster. | `radius` 2–6, step 1, default **3** |
 | `self` | `ego` | Uses the caster as the target. | — |
 | `cloud` | `nubes` | Creates a persistent area that delivers the spell over time. | `radius` 1–3, step 1, default **1**<br>`duration` 5–30, step 5, default **10** |
-| `mine` | `insidiae` | Sets a proximity trap with a selectable team filter. | `target` **enemy**, ally |
-| `wall` | `murus` | Creates a temporary line that delivers to targets crossing it. | `width` 3–7, step 2, default **3**<br>`duration` 5–20, step 5, default **10** |
-| `spellbat` | `noctilio` | Spawns a bat that carries the spell to creatures. | `target` **enemy**, ally |
-| `sprite` | `scintilla` | Spawns an orbiting carrier that strikes nearby enemies. | `duration` 10–30, step 10, default **10** |
-| `plan` | `forma` | Selects an area of blocks using the held caster’s size and shape settings. | `method` **full**, surface |
-
-### Modifiers
-
-| Component | Incantation | Behavior | Optional arguments |
-| --- | --- | --- | --- |
-| `amplify` | `auge` | Raises the power passed to child nodes. | `level` 1–3, step 1, default **1** |
-| `extend` | `extende` | Raises the duration passed to child nodes. | `level` 1–3, step 1, default **1** |
-| `widen` | `dilata` | Expands area effects and can add nearby recipients to single-target effects. | `level` 1–3, step 1, default **1** |
-| `quicken` | `accelera` | Raises carrier speed and lowers the cooldown. | — |
-| `efficient` | `parce` | Trades some power for a lower Vis cost. | — |
-| `pierce` | `penetra` | Lets applicable carriers or rays affect more creatures along their path. | `level` 1–3, step 1, default **1** |
-| `homing` | `sequere` | Allows supported carriers to seek enemy targets. | — |
+| `mine` | `insidiae` | Sets a proximity trap with a selectable …343 tokens truncated…carriers to seek enemy targets. | — |
 | `bounce` | `resilie` | Allows projectiles to rebound from blocks. | `level` 1–3, step 1, default **1** |
 | `silk_touch` | `sericum` | Applies Silk Touch behavior to downstream block interactions. | — |
 | `fortune` | `fortuna` | Increases eligible downstream block drops. | `level` 1–3, step 1, default **1** |

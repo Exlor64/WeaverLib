@@ -30,14 +30,15 @@ public final class AngelItems {
     public static final DeferredHolder<Item,SunstoneItem> SUNSTONE=ITEMS.register("sun_stone",()->new SunstoneItem(true));
     public static final DeferredHolder<Item,SunstoneItem> UNCHARGED=ITEMS.register("uncharged_sunstone",()->new SunstoneItem(false));
     public static final DeferredHolder<Item,DivineScroll> SCROLL=ITEMS.register("divine_scroll",()->new DivineScroll(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item,GrimoireItem> GRIMOIRE=ITEMS.register("grimoire",()->new GrimoireItem(new Item.Properties().rarity(net.minecraft.world.item.Rarity.EPIC)));
     public static final DeferredHolder<Item,Item> HALO=ITEMS.register("angels_halo",()->new Jewelry(false));
     public static final DeferredHolder<Item,Item> AMULET=ITEMS.register("sunstone_amulet",()->new Jewelry(true));
     private static final String STORED="weaverlib_amulet_grace", CAPACITY="weaverlib_amulet_capacity";
     private AngelItems() {}
-    static void register(IEventBus bus){BLOCKS.register(bus);BLOCK_ENTITIES.register(bus);ITEMS.register(bus);bus.addListener(AngelItems::creative);DivineScroll.register();}
+    static void register(IEventBus bus){BLOCKS.register(bus);BLOCK_ENTITIES.register(bus);ITEMS.register(bus);bus.addListener(AngelItems::creative);DivineScroll.register();GrimoireItem.register();GrimoireSpeech.register();}
     private static void creative(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e){
         if(e.getTabKey()==net.minecraft.world.item.CreativeModeTabs.INGREDIENTS){e.accept(UNCHARGED.get());e.accept(SUNSTONE.get());}
-        if(e.getTabKey()==net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES){e.accept(SCROLL.get());e.accept(HALO.get());e.accept(AMULET.get());}
+        if(e.getTabKey()==net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES){e.accept(SCROLL.get());e.accept(HALO.get());e.accept(AMULET.get());e.accept(GRIMOIRE.get());}
     }
     public static ItemStack equipped(Player p,Item item){return WeaverLib.hasCurios()?CurioInscriptions.find(p,s->s.is(item)):ItemStack.EMPTY;}
     public static boolean halo(Player p){return !equipped(p,HALO.get()).isEmpty();}

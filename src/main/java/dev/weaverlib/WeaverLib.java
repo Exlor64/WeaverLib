@@ -12,6 +12,7 @@ import com.leclowndu93150.thaumaturge.api.spell.cast.SpellTarget;
 import com.leclowndu93150.thaumaturge.content.casters.CasterManager;
 import com.leclowndu93150.thaumaturge.content.spell.engine.SpellEngine;
 import dev.weaverlib.compat.GoetyCasting;
+import dev.weaverlib.compat.NeoVitaeCompatibility;
 import dev.weaverlib.compat.SoulIntegrity;
 import dev.weaverlib.rune.FocusComponent;
 import dev.weaverlib.rune.FocusSpell;
@@ -59,7 +60,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 @Mod(WeaverLib.ID)
 public final class WeaverLib {
     public static final String ID = "weaverlib";
-    private static final FocusTier RUNE_FOCUS_LIMITS = new FocusTier(75, 14, 4, 4);
+    private static final int MAX_SPELL_DEPTH = 14;
+    private static final int MAX_SPELL_BRANCHES = 4;
+    private static final int MAX_SPELL_REPEATS = 4;
     private static final double GAZE_RANGE = 8;
     private static final double PULSE_RADIUS = 3;
     private static final int MAX_PULSE_TARGETS = 8;
@@ -70,11 +73,13 @@ public final class WeaverLib {
         WarpUnlock.register(modBus, container);
         WarpPenalty.register();
         ResearchRunes.register(modBus);
-        WarpComponents.register();
+        WarpComponents.register(modBus);
+        NeoVitaeCompatibility.register();
         PaladinRestrictions.register();
         WeaverParts.register(modBus);
         Inscriptions.register(modBus);
         Angels.register(modBus, container);
+        dev.weaverlib.essentia.EssentiaInfusion.register(modBus);
         if (hasGoety()) {
             SoulIntegrity.register(modBus);
             GoetyCasting.register(modBus);
@@ -199,6 +204,18 @@ public final class WeaverLib {
         registrar.playToServer(AngelAction.TYPE, AngelAction.CODEC, (action, context) -> {
             if (context.player() instanceof ServerPlayer player) Angels.handle(player, action);
         });
+        registrar.playToServer(dev.weaverlib.essentia.EssentiaFormAction.TYPE,
+            dev.weaverlib.essentia.EssentiaFormAction.CODEC, (action, context) -> {
+                if (context.player() instanceof ServerPlayer player) {
+                    dev.weaverlib.essentia.EssentiaInfusion.handle(player, action);
+                }
+            });
+        registrar.playToServer(dev.weaverlib.essentia.EssentiaNodeTap.TYPE,
+            dev.weaverlib.essentia.EssentiaNodeTap.CODEC, (action, context) -> {
+                if (context.player() instanceof ServerPlayer player) {
+                    dev.weaverlib.essentia.EssentiaInfusion.drainNode(player, action.pos());
+                }
+            });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());
         registrar.playToServer(CastInscription.TYPE, CastInscription.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
@@ -352,7 +369,7 @@ public final class WeaverLib {
     }
 
     private static void inscribeFocus(ServerPlayer player, FocusSpell.Compiled compiled) {
-        if (analyze(player, compiled.spell()) != null) {
+        if (analyze(player, compiled.spell(), false, focusLimits(player, true)) != null) {
             inscribe(player, Either.left(compiled.spell()), compiled.incantation());
         }
     }
@@ -402,6 +419,10 @@ public final class WeaverLib {
 
     private static boolean beginAttempt(ServerPlayer player, boolean checkWarp, boolean inscribed) {
         if(!inscribed && !PaladinRestrictions.allow(player,true))return false;
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.weaving_forbidden"), true);
+            return false;
+        }
         int now = player.serverLevel().getServer().getTickCount();
         Integer until = NEXT_ATTEMPT.get(player.getUUID());
         if (!player.isAlive() || player.isSpectator() || (until != null && now - until < 0)) {
@@ -416,9 +437,21 @@ public final class WeaverLib {
     }
 
     private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed) {
+        return analyze(player, spell, inscribed, focusLimits(player, inscribed));
+    }
+
+    private static FocusTier focusLimits(ServerPlayer player, boolean inscribed) {
+        int compatibilityLimit=NeoVitaeCompatibility.maximumComplexity(player, inscribed);
+        if(!inscribed && dev.weaverlib.angel.GrimoireItem.weaving(player))compatibilityLimit=Math.min(75,compatibilityLimit);
+        int maximumComplexity=AccessRules.maximumComplexity(PaladinRestrictions.blocked(player),compatibilityLimit);
+        return new FocusTier(maximumComplexity,
+            MAX_SPELL_DEPTH, MAX_SPELL_BRANCHES, MAX_SPELL_REPEATS);
+    }
+
+    private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed, FocusTier limits) {
         if(!WarpComponents.check(player,spell,inscribed,true))return null;
         // The stored spell supplies the knowledge. Revalidate its graph without requiring the holder's research.
-        var summary = Spells.analyze(spell, RUNE_FOCUS_LIMITS, player.registryAccess(), inscribed?null:player);
+        var summary = Spells.analyze(spell, limits, player.registryAccess(), inscribed?null:player);
         if (summary.valid()) {
             return summary;
         }
@@ -482,6 +515,14 @@ public final class WeaverLib {
         }
         if (inscription == null) {
             float cost = WarpCasting.runeVisCost(normalCost);
+            if (dev.weaverlib.angel.GrimoireItem.weaving(player)) {
+                if (!dev.weaverlib.angel.GrimoireItem.payVis(player, cost)) {
+                    message(player, "insufficient_vis", cost);
+                    return -1;
+                }
+                if (complexity > 0) WarpCasting.addCastingWarp(player, complexity);
+                return cost;
+            }
             if (!payAmbient(player, cost)) {
                 return -1;
             }

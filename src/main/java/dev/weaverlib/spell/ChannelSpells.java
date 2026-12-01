@@ -56,9 +56,10 @@ public final class ChannelSpells {
         int duration=ChannelRules.ticks(marker.get().settings().getOrDefault("duration",3));
         boolean charged=marker.get().settings().getOrDefault("mode",0)==1;
         var inscription=Inscriptions.get(source);var id=inscription==null?null:inscription.id();
+        boolean grimoireFuel=dev.weaverlib.angel.GrimoireItem.weaving(p);
         clear(p);EternalSpells.clear(p);
         long now=p.serverLevel().getGameTime();
-        p.setData(SESSION,new Session(p.serverLevel(),spell,summary,id,now,now+duration,charged));
+        p.setData(SESSION,new Session(p.serverLevel(),spell,summary,id,now,now+duration,charged,grimoireFuel));
         p.setData(VIEW,new View(now,now+duration,charged));
         p.displayClientMessage(Component.translatable(charged?"weaverlib.channel_charging":"weaverlib.channel_started",duration/20),true);
         return true;
@@ -67,7 +68,8 @@ public final class ChannelSpells {
         if(!(event.getEntity() instanceof ServerPlayer p))return;
         var s=p.getExistingData(SESSION).orElse(null);if(s==null)return;
         if(s.spell==null || !p.isAlive() || p.isSpectator() || p.isSleeping() || p.serverLevel()!=s.level
-                || s.source==null && !WarpUnlock.check(p,false)) {clear(p);return;}
+                || s.source==null && !WarpUnlock.check(p,false)
+                || s.grimoireFuel && !dev.weaverlib.angel.GrimoireItem.weaving(p)) {clear(p);return;}
         ItemStack source=s.source==null?ItemStack.EMPTY:Inscriptions.find(p,s.source);
         if(s.source!=null && (source.isEmpty() || Inscriptions.get(source).spell().left().filter(s.spell::equals).isEmpty())) {
             fail(p,"weaverlib.inscription_eternal_no_vis");return;
@@ -98,7 +100,7 @@ public final class ChannelSpells {
         if(pre.isCanceled() || !Float.isFinite(pre.power()) || pre.power()<=0 || !Float.isFinite(pre.visCost()) || pre.visCost()<0) {
             fail(p,"weaverlib.channel_interrupted");return false;
         }
-        if(!pay(p,s.source,pre.visCost())) {
+        if(!pay(p,s,s.source,pre.visCost())) {
             fail(p,s.source==null?"weaverlib.eternal_no_vis":"weaverlib.inscription_eternal_no_vis");return false;
         }
         if(s.source==null && !s.warpAwarded){WarpCasting.addCastingWarp(p,s.summary.complexity());s.warpAwarded=true;}
@@ -106,10 +108,11 @@ public final class ChannelSpells {
         try{WarpCasting.execute(p,source,spell,pre.power());}finally{s.emitting=false;}
         return p.getExistingData(SESSION).orElse(null)==s;
     }
-    private static boolean pay(ServerPlayer p,UUID source,float normalCost) {
+    private static boolean pay(ServerPlayer p,Session s,UUID source,float normalCost) {
         if(source!=null)return Inscriptions.payContinuation(p,source,normalCost);
         float cost=WarpCasting.runeVisCost(normalCost);if(!Float.isFinite(cost))return false;
         if(p.isCreative())return true;
+        if(s.grimoireFuel)return dev.weaverlib.angel.GrimoireItem.payVis(p,cost);
         try(Transaction payment=Transaction.openRoot()) {
             if(AuraHelper.drainVis(p.serverLevel(),p.blockPosition(),cost,payment)<cost)return false;
             payment.commit();return true;
@@ -137,11 +140,12 @@ public final class ChannelSpells {
     private static void logout(PlayerEvent.PlayerLoggedOutEvent e){if(e.getEntity() instanceof ServerPlayer p)clear(p);}
     private static void dimension(PlayerEvent.PlayerChangedDimensionEvent e){if(e.getEntity() instanceof ServerPlayer p)clear(p);}
     private static final class Session {
-        final ServerLevel level;final Spell spell;final SpellSummary summary;final UUID source;final long started,ends;final boolean charged;
+        final ServerLevel level;final Spell spell;final SpellSummary summary;final UUID source;final long started,ends;final boolean charged,grimoireFuel;
         long next;UUID cast;boolean emitting,warpAwarded;
-        Session(){this(null,null,null,null,0,0,false);}
-        Session(ServerLevel level,Spell spell,SpellSummary summary,UUID source,long started,long ends,boolean charged) {
+        Session(){this(null,null,null,null,0,0,false,false);}
+        Session(ServerLevel level,Spell spell,SpellSummary summary,UUID source,long started,long ends,boolean charged,boolean grimoireFuel) {
             this.level=level;this.spell=spell;this.summary=summary;this.source=source;this.started=started;this.ends=ends;this.charged=charged;
+            this.grimoireFuel=grimoireFuel;
             this.next=started+(summary==null?4:ChannelRules.interval(summary.pulseInterval()));
         }
     }

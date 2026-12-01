@@ -169,9 +169,10 @@ public final class CelestialSpells {
         if(ship!=null && shipLocked(ship.id()))ship=null;
         Entity aimed=aim(p,32,e->e instanceof LivingEntity living && Angels.canHit(p,living));
         Vec3 at=aimed!=null?SableBindings.global(p.level(),aimed.position()):ship!=null?ship.world():SableBindings.global(p.level(),p.serverLevel().clip(new ClipContext(p.getEyePosition(),p.getEyePosition().add(p.getLookAngle().scale(32)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getLocation());
+        int maxTargets=Math.max(1,(int)Math.floor(8*AngelicCasting.power(p)));
         var targets=p.serverLevel().getEntitiesOfClass(LivingEntity.class,new AABB(at,at).inflate(6),
             e->Angels.canHit(p,e) && e.distanceToSqr(at)<=36 && p.hasLineOfSight(e) && !alreadyPinned(e) && !e.isPassenger()).stream()
-            .sorted(java.util.Comparator.comparingDouble(e->e.distanceToSqr(at))).limit(8).toList();
+            .sorted(java.util.Comparator.comparingDouble(e->e.distanceToSqr(at))).limit(maxTargets).toList();
         if(targets.isEmpty() && ship==null){message(p,"No creatures or moving constructs are within reach.");return;}
         double cost=(targets.isEmpty()?0:100+Math.max(0,targets.size()-1)*40)+(ship!=null?100*CelestialRules.scale(ship.bounds().getXsize()*ship.bounds().getYsize()*ship.bounds().getZsize()):0);
         if(!AngelicCasting.canPay(p,cost))return;

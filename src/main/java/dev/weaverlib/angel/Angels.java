@@ -132,6 +132,7 @@ public final class Angels {
     public static void register(IEventBus bus, net.neoforged.fml.ModContainer container) {
         AngelFuel.register(container);
         ATTACHMENTS.register(bus);
+        AngelSpellProgression.register(bus);
         AngelItems.register(bus);
         AngelProgress.register(bus);
         AngelAwakening.register();
@@ -235,6 +236,10 @@ public final class Angels {
     }
 
     public static boolean awaken(ServerPlayer player) {
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_powers_forbidden"), true);
+            return false;
+        }
         if(!PaladinRestrictions.allow(player,true))return false;
         int points = AngelProgress.points(player);
         if (points < AngelLevels.ENTRY) {
@@ -258,13 +263,20 @@ public final class Angels {
     }
 
     public static void handle(ServerPlayer player, AngelAction action) {
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_powers_forbidden"), true);
+            enforcePaladin(player);
+            return;
+        }
         if(action.action()==AngelAction.ATTACK && !transformed(player) && player.isAlive() && !player.isSpectator()
                 && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger() && player.hasEffect(RadiantSpells.HURRICANE)) {
             var scroll=DivineScroll.effect(player,"hurricane");
             if(scroll!=null){var state=session(player);long tick=player.serverLevel().getGameTime();if(tick>=state.nextAttack){state.nextAttack=tick+12;DivineScroll.run(player,scroll,()->RadiantSpells.hurricaneMelee(player));}return;}
         }
         if(!PaladinRestrictions.allow(player,true)){enforcePaladin(player);return;}
-        if (rank(player) == 0 || !player.isAlive() || player.isSpectator()) {
+        boolean grimoire=GrimoireItem.angelic(player);
+        int castingRank=grimoire?3:rank(player);
+        if (castingRank == 0 || !player.isAlive() || player.isSpectator()) {
             return;
         }
         var session = session(player);
@@ -279,14 +291,18 @@ public final class Angels {
                 session.nextInvoke = now + 10;
                 int code = sequence;
                 for (int i = 0; i < 3; i++, code /= 3) {
-                    if (code % 3 >= rank(player)) return;
+                    if (code % 3 >= castingRank) return;
                 }
-                int form = AngelForms.invocation(sequence, rank(player));
+                int form = AngelForms.invocation(sequence, castingRank);
+                if(grimoire && form>=0) {
+                    player.displayClientMessage(Component.translatable("weaverlib.grimoire.angel_forms_unavailable"),true);
+                    return;
+                }
                 if (form < 0) {
-                    int spell = AngelSpellRules.spell(sequence, rank(player));
+                    int spell = AngelSpellRules.spell(sequence, castingRank);
                     if (spell < 0) player.displayClientMessage(Component.translatable("weaverlib.angel.unwritten"), true);
                     else {
-                        if(DivineScroll.capture(player,sequence,spell)){sync(player);return;}
+                        if(!grimoire && DivineScroll.capture(player,sequence,spell)){sync(player);return;}
                         session.level=player.serverLevel();
                         if(DivineScroll.cast(player, session.spells, spell, now,action.action()==AngelAction.RECAST))data(player).putInt("LastInvocation",sequence+1);
                     }
@@ -582,7 +598,7 @@ public final class Angels {
         var s = session(player);
         if(!s.active && AngelicCasting.ready(player) && RadiantSpells.hurricane(player)
                 && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger()) {
-            if(now<s.nextAttack || !AngelicCasting.pay(player,5,RadiantSpells.hurricanePower(player)))return;
+            if(now<s.nextAttack || !AngelicCasting.payForSpell(player,AngelSpellRules.HURRICANE,5,RadiantSpells.hurricanePower(player)))return;
             s.nextAttack=now+12;RadiantSpells.hurricaneMelee(player);return;
         }
         if (!canUseWings(player) || now < s.nextAttack || s.defendUntil >= now || s.charge.started() >= 0) return;
@@ -668,7 +684,8 @@ public final class Angels {
             if (player.tickCount % 20 == 0) sync(player);
             return;
         }
-        if (PaladinRestrictions.blocked(player) || !player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
+        if (PaladinRestrictions.blocked(player) || dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)
+                || !player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
                 || rank(player) < (retribution(player) ? 3 : inferno(player) ? 2 : 1)) {
             revert(player);
             return;

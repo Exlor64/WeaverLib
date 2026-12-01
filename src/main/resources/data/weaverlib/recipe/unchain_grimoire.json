@@ -1,0 +1,132 @@
+{
+  "type": "thaumaturge:infusion",
+  "category": "misc",
+  "catalyst": {
+    "item": "weaverlib:grimoire"
+  },
+  "components": [
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:aer",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:aqua",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:ignis",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:terra",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:herba",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "type": "neoforge:components",
+      "items": [
+        "thaumaturge:essentia_crystal"
+      ],
+      "components": {
+        "thaumaturge:crystal_aspect": {
+          "aspect": "thaumaturge:victus",
+          "amount": 1
+        }
+      }
+    },
+    {
+      "item": "weaverlib:sun_stone"
+    },
+    {
+      "item": "weaverlib:sun_stone"
+    },
+    {
+      "item": "weaverlib:sun_stone"
+    },
+    {
+      "item": "weaverlib:sun_stone"
+    }
+  ],
+  "aspects": [
+    {
+      "aspect": "thaumaturge:aer",
+      "amount": 1000
+    },
+    {
+      "aspect": "thaumaturge:aqua",
+      "amount": 1000
+    },
+    {
+      "aspect": "thaumaturge:ignis",
+      "amount": 1000
+    },
+    {
+      "aspect": "thaumaturge:terra",
+      "amount": 1000
+    },
+    {
+      "aspect": "thaumaturge:herba",
+      "amount": 1000
+    },
+    {
+      "aspect": "thaumaturge:victus",
+      "amount": 1000
+    }
+  ],
+  "instability": 0,
+  "result": {
+    "id": "weaverlib:grimoire",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "weaverlib_grimoire": {
+          "Unchained": true,
+          "Mode": "weaving"
+        }
+      }
+    }
+  }
+}

@@ -25,6 +25,7 @@ final class BlockCastPayment {
         float cost=WarpCasting.continuationCost(state,raw);
         if(!Float.isFinite(cost) || cost<0)return false;
         if(p.isCreative())return true;
+        if(WarpCasting.usesGrimoireFuel(state))return dev.weaverlib.angel.GrimoireItem.payVis(p,cost);
         try(Transaction transaction=Transaction.openRoot()) {
             float drained=AuraHelper.drainVis(p.serverLevel(),p.blockPosition(),cost,transaction);
             if(drained<cost)return false;

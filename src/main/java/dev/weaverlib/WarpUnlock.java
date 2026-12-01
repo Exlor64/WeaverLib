@@ -82,7 +82,10 @@ public final class WarpUnlock {
     }
 
     public static boolean canOpenCanvas(Player player) {
-        return !PaladinRestrictions.blocked(player) && player.getExistingData(CANVAS_ACCESS).orElse(false);
+        return !PaladinRestrictions.blocked(player)
+            && !dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)
+            && (dev.weaverlib.angel.GrimoireItem.weaving(player)
+                || player.getExistingData(CANVAS_ACCESS).orElse(false));
     }
 
     public static boolean hasAllRunes(Player player) {
@@ -209,6 +212,7 @@ public final class WarpUnlock {
             }
             return unlocked;
         }
+        if (dev.weaverlib.angel.GrimoireItem.weaving(player)) return true;
         if (WeaverLib.hasGoety() && GoetyCasting.isLich(player)) {
             return grantNaturalUnlock(player, true);
         }

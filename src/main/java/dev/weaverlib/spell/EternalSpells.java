@@ -59,7 +59,7 @@ public final class EternalSpells {
         });
         if (markers.size() == 1) {
             // A later hit from a carrier can start this loop only while its original cast is still authorized.
-            player.setData(SESSION, new Session(ctx.castId(), ctx.level(),LoopQuotes.capture(ctx.node(),FocusComponent.named("eternal").key(),ctx.registries()),Inscriptions.sourceId(ctx.state())!=null));
+            player.setData(SESSION, new Session(ctx.castId(), ctx.level(),LoopQuotes.capture(ctx.node(),FocusComponent.named("eternal").key(),ctx.registries()),Inscriptions.sourceId(ctx.state())!=null,WarpCasting.usesGrimoireFuel(ctx.state())));
         }
     }
 
@@ -97,7 +97,8 @@ public final class EternalSpells {
         if (session == null) {
             return;
         }
-        if (!player.isAlive() || player.isSpectator() || player.serverLevel() != session.level) {
+        if (!player.isAlive() || player.isSpectator() || player.serverLevel() != session.level
+                || session.grimoireFuel && !dev.weaverlib.angel.GrimoireItem.weaving(player)) {
             player.removeData(SESSION);
             return;
         }
@@ -136,6 +137,7 @@ public final class EternalSpells {
         }
         float cost = WarpCasting.continuationCost(pulse.continuation().state(), pulse.cost());
         if(player.isCreative())return true;
+        if(sessionFuel(player))return dev.weaverlib.angel.GrimoireItem.payVis(player,cost);
         try (Transaction payment = Transaction.openRoot()) {
             float drained = AuraHelper.drainVis(level, player.blockPosition(), cost, payment);
             if (!(drained >= cost)) {
@@ -144,6 +146,10 @@ public final class EternalSpells {
             payment.commit();
             return true;
         }
+    }
+
+    private static boolean sessionFuel(ServerPlayer player){
+        return player.getExistingData(SESSION).map(session->session.grimoireFuel).orElse(false);
     }
 
     private static String noVisMessage(SpellState state) {
@@ -212,19 +218,21 @@ public final class EternalSpells {
         private final ServerLevel level;
         private final LoopQuotes.Scope quote;
         private final boolean inscribed;
+        private final boolean grimoireFuel;
         private Pulse pulse;
         private UUID repeatingCastId;
         private long nextTick;
 
         private Session() {
-            this(null, null,new LoopQuotes.Scope(List.of(),1),false);
+            this(null, null,new LoopQuotes.Scope(List.of(),1),false,false);
         }
 
-        private Session(UUID castId, ServerLevel level,LoopQuotes.Scope quote,boolean inscribed) {
+        private Session(UUID castId, ServerLevel level,LoopQuotes.Scope quote,boolean inscribed,boolean grimoireFuel) {
             this.castId = castId;
             this.level = level;
             this.quote=quote;
             this.inscribed=inscribed;
+            this.grimoireFuel=grimoireFuel;
         }
     }
 

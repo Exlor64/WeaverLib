@@ -17,4 +17,7 @@ public final class AccessRules {
     public static boolean blocksNode(boolean paladin,boolean woven,boolean inscribed,String namespace) {
         return restricted(paladin,inscribed) && (woven || "weaverlib".equals(namespace));
     }
+    public static int maximumComplexity(boolean paladin,int otherLimit) {
+        return paladin ? Math.min(40,otherLimit) : otherLimit;
+    }
 }

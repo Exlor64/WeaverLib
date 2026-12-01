@@ -16,11 +16,16 @@ final class AngelWheel extends Screen {
     private int count;
 
     private final java.util.function.BooleanSupplier held;
+    private final boolean toggleMode;
+    private final boolean grimoireMode;
     private final java.util.Set<Integer> pressed=new java.util.HashSet<>();
-    AngelWheel(java.util.function.BooleanSupplier held) {
-        super(Component.translatable("weaverlib.angel.wheel"));this.held=held;
+    AngelWheel(java.util.function.BooleanSupplier held) {this(held,false,false);}
+    AngelWheel(java.util.function.BooleanSupplier held,boolean toggleMode,boolean grimoireMode) {
+        super(Component.translatable("weaverlib.angel.wheel"));this.held=held;this.toggleMode=toggleMode;this.grimoireMode=grimoireMode;
     }
-    @Override public void tick(){if(!held.getAsBoolean())onClose();}
+    boolean toggleMode(){return toggleMode;}
+    private int rank(){return grimoireMode?3:minecraft.player==null?0:Angels.view(minecraft.player).rank();}
+    @Override public void tick(){if(!toggleMode && !held.getAsBoolean())onClose();}
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         int part=minecraft.options.keyUp.matches(key,scan)?0:minecraft.options.keyLeft.matches(key,scan)?1:minecraft.options.keyRight.matches(key,scan)?2:-1;
         if(part>=0){if(pressed.add(key))select(part);return true;}
@@ -28,7 +33,7 @@ final class AngelWheel extends Screen {
     }
     @Override public boolean keyReleased(int key,int scan,int modifiers){pressed.remove(key);return super.keyReleased(key,scan,modifiers);}
     private void select(int part){
-        if(minecraft.player==null || part<0 || part>=Angels.view(minecraft.player).rank() || count>=3)return;
+        if(minecraft.player==null || part<0 || part>=rank() || count>=3)return;
         sequence[count++]=part;
         if(count==3){PacketDistributor.sendToServer(new AngelAction(AngelAction.INVOKE,sequence[0]*9+sequence[1]*3+sequence[2]));onClose();}
     }
@@ -57,7 +62,7 @@ final class AngelWheel extends Screen {
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         int part = sector(x, y);
-        if (button != 0 || part < 0 || minecraft.player == null || part >= Angels.view(minecraft.player).rank()) {
+        if (button != 0 || part < 0 || minecraft.player == null || part >= rank()) {
             return super.mouseClicked(x, y, button);
         }
         select(part);
@@ -71,7 +76,7 @@ final class AngelWheel extends Screen {
         int cx = width / 2;
         int cy = height / 2;
         int hover = sector(mouseX, mouseY);
-        int rank = minecraft.player == null ? 0 : Angels.view(minecraft.player).rank();
+        int rank = rank();
         var buffer = graphics.bufferSource().getBuffer(RenderType.gui());
         var matrix = graphics.pose().last().pose();
         for (int sector = 0; sector < 3; sector++) {
@@ -103,10 +108,18 @@ final class AngelWheel extends Screen {
             int spell = AngelSpellRules.spell(code, rank);
             if (spell >= 0) {
                 boolean recording=dev.weaverlib.angel.DivineScroll.blankHeld(minecraft.player);
+                // The Grimoire grants the complete spell list, but only at its unmastered base strength.
+                int spellLevel=grimoireMode?1
+                    :dev.weaverlib.angel.AngelSpellProgression.level(minecraft.player,spell);
+                var spellName=Component.translatable(AngelSpellRules.key(spell));
+                if(!grimoireMode && spellLevel==dev.weaverlib.angel.AngelSpellProgression.MAX_LEVEL)
+                    spellName=spellName.withStyle(net.minecraft.ChatFormatting.GOLD);
                 double base=recording && spell==AngelSpellRules.BOON?Angels.view(minecraft.player).energy()/100.0:AngelSpellRules.cost(spell);
-                double cost=base*dev.weaverlib.angel.AngelicCasting.power(minecraft.player)*(recording?1.5:1);
+                double cost=base*(grimoireMode?dev.weaverlib.angel.AngelicCastingRules.multiplier(false)
+                    :dev.weaverlib.angel.AngelicCasting.power(minecraft.player))
+                    *(recording?1.5:dev.weaverlib.angel.AngelSpellProgression.graceCostMultiplier(spellLevel));
                 var preview = Component.translatable(recording?"weaverlib.angel.scroll_preview":spell == AngelSpellRules.BOON ? Angels.view(minecraft.player).active()?"weaverlib.angel.spell_preview_all":"weaverlib.angel.spell_preview_sacrifice" : spell == AngelSpellRules.FORGE ? "weaverlib.angel.spell_preview_item" : "weaverlib.angel.spell_preview",
-                    Component.translatable(AngelSpellRules.key(spell)),String.format(java.util.Locale.ROOT,"%.2f",dev.weaverlib.angel.AngelItems.cost(minecraft.player,cost)));
+                    spellName,String.format(java.util.Locale.ROOT,"%.2f",dev.weaverlib.angel.AngelItems.cost(minecraft.player,cost)));
                 graphics.drawCenteredString(font, preview, cx, cy + 118, 0xFFFFE2A0);
                 if(!Angels.view(minecraft.player).active())graphics.drawCenteredString(font,
                     Component.translatable("weaverlib.angel.human_spell_hint"),cx,cy+131,0xFFBDAF91);
