@@ -36,6 +36,13 @@ neoForge {
     }
 }
 
+// ModDev adds Minecraft and NeoForge to the main source set's classpaths.
+// Share those classpaths with tests that exercise real NeoForge event types.
+sourceSets.test {
+    compileClasspath += sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.runtimeClasspath
+}
+
 tasks.named('jar') {
     // Sunstone recovery and halo sizing retain the existing protocol 15.
     archiveClassifier = ''
