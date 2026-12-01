@@ -23,7 +23,7 @@ public final class AngelSpellProgression {
     private static final DeferredRegister<AttachmentType<?>> DATA =
         DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, WeaverLib.ID);
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<List<Integer>>> POINTS = DATA.register(
-        "angel_spell_progression", () -> AttachmentType.builder(() -> List.of())
+        "angel_spell_progression", () -> AttachmentType.<List<Integer>>builder(() -> List.of())
             .serialize(Codec.intRange(0, MAX_POINTS).listOf()).copyOnDeath()
             .sync((holder, player) -> holder == player,
                 ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(SPELL_COUNT)))
