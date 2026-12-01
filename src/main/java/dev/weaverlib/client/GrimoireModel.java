@@ -273,12 +273,16 @@ public final class GrimoireModel extends EntityModel<Entity> {
 
 	@Override
 	public void setupAnim(Entity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
-        animate(ageInTicks, false);
+        animate(ageInTicks, false, false);
     }
 
     public void animate(float ageInTicks, boolean chained) {
+        animate(ageInTicks, chained, false);
+    }
+
+    public void animate(float ageInTicks, boolean chained, boolean held) {
         float idle = (float)Math.sin(ageInTicks * .075F);
-        float opening = chained ? .015F * idle : .32F + .035F * idle;
+        float opening = chained ? .015F * idle : held ? 1.05F + .035F * idle : .32F + .035F * idle;
         LeftHalf.zRot = -opening;
         RightHalf.zRot = opening;
         Lock.visible = chained;
