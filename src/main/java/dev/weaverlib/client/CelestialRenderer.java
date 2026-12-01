@@ -41,7 +41,7 @@ final class CelestialRenderer extends EntityRenderer<CelestialEntity> {
             double height=e.target()==null?1.8:e.target().getBbHeight();
             pose.translate(0,height+.55+Math.sin(time*.065)*.045,0);
             pose.mulPose(com.mojang.math.Axis.YP.rotation((float)(time*.015)));
-            CelestialVisuals.sword(buffers.getBuffer(RetributionWings.layer()),pose.last(),light);
+            CelestialVisuals.sword(buffers.getBuffer(RetributionWings.layer()),pose.last(),light,e.tomeTheme());
             pose.popPose();
         }
         CelestialVisuals.anchorLight(buffers.getBuffer(AngelMesh.layer()),pose,e,time,partial);
