@@ -34,12 +34,12 @@ public final class GrimoireRenderer extends BlockEntityWithoutLevelRenderer {
             || context==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
         if(held)pose.mulPose(Axis.YP.rotationDegrees(-90));
         pose.mulPose(Axis.XP.rotationDegrees(90));
-        float scale=1.25F/6.0F;
+        float scale=1.25F*2.5F/6.0F;
         pose.scale(scale,-scale,scale);
         pose.translate(0,-24.0F / 16.0F,0);
         if(context==ItemDisplayContext.GUI)pose.mulPose(Axis.ZP.rotationDegrees(-18));
         float age=(System.currentTimeMillis()%120000L)/50F;
-        model.animate(age,!GrimoireItem.isUnchained(stack));
+        model.animate(age,!GrimoireItem.isUnchained(stack),held);
         model.renderToBuffer(pose,buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),light,overlay,0xFFFFFFFF);
         pose.popPose();
     }
