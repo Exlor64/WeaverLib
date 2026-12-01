@@ -2,6 +2,10 @@ package dev.weaverlib.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.weaverlib.essentia.EssentiaFormAction;
+import dev.weaverlib.essentia.EssentiaNodeTap;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import com.leclowndu93150.thaumaturge.content.aura.node.BlockEntityNode;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
@@ -13,6 +17,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 final class EssentiaFormClient {
+    private int drainCooldown;
     private final KeyMapping toggle = new KeyMapping("key.weaverlib.essentia_form", InputConstants.Type.KEYSYM,
         GLFW.GLFW_KEY_N, "key.categories.weaverlib");
     private final KeyMapping power = new KeyMapping("key.weaverlib.essentia_power", InputConstants.Type.KEYSYM,
@@ -31,6 +36,16 @@ final class EssentiaFormClient {
 
     private void tick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
+        if (drainCooldown > 0) drainCooldown--;
+        if (ready(client) && client.options.keyUse.isDown() && client.player.getMainHandItem().isEmpty()
+                && drainCooldown == 0) {
+            var hit = client.player.pick(client.player.blockInteractionRange(), 1.0F, false);
+            if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK
+                    && client.level.getBlockEntity(blockHit.getBlockPos()) instanceof BlockEntityNode) {
+                PacketDistributor.sendToServer(new EssentiaNodeTap(blockHit.getBlockPos()));
+                drainCooldown = 5;
+            }
+        }
         while (toggle.consumeClick()) {
             if (ready(client)) PacketDistributor.sendToServer(new EssentiaFormAction(EssentiaFormAction.TOGGLE));
         }

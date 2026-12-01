@@ -7,7 +7,8 @@ import net.minecraft.world.entity.player.Player;
 /** Payment entry points for invocations; transformation and flight keep their own costs. */
 public final class AngelicCasting {
     private AngelicCasting() {}
-    public static boolean ready(ServerPlayer p){return DivineScroll.active(p)?p.isAlive() && !p.isSpectator():AngelicCastingRules.allowed(Angels.rank(p),p.isAlive(),p.isSpectator(),PaladinRestrictions.blocked(p));}
+    public static boolean ready(ServerPlayer p){return !dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(p)
+        && (DivineScroll.active(p)?p.isAlive() && !p.isSpectator():AngelicCastingRules.allowed(Angels.rank(p),p.isAlive(),p.isSpectator(),PaladinRestrictions.blocked(p)));}
     public static double power(Player p){if(p instanceof ServerPlayer server){var stored=DivineScroll.current(server);if(stored!=null)return stored.power();}return AngelicCastingRules.multiplier(Angels.transformed(p));}
     static int rank(ServerPlayer p){var s=DivineScroll.current(p);return s==null?Angels.rank(p):s.rank();}
     static boolean canPay(ServerPlayer p,double base){return canPay(p,base,power(p));}

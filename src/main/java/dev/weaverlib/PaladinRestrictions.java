@@ -41,7 +41,16 @@ public final class PaladinRestrictions {
     }
     private static void node(SpellNodeEvent event) {
         var context=event.context();
-        if(!(context.caster() instanceof ServerPlayer player) || !blocked(player))return;
+        if(!(context.caster() instanceof ServerPlayer player))return;
+        boolean imbuement = dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player);
+        if (imbuement && (WarpCasting.isWoven(context.state()) || Inscriptions.sourceId(context.state()) != null
+                || context.partKey().location().getNamespace().equals(WeaverLib.ID))) {
+            event.setCanceled(true);
+            EternalSpells.clearWoven(player);
+            dev.weaverlib.spell.ChannelSpells.clearWoven(player);
+            return;
+        }
+        if(!blocked(player))return;
         if(AccessRules.blocksNode(true,
                 WarpCasting.isWoven(context.state()),Inscriptions.sourceId(context.state())!=null,
                 context.partKey().location().getNamespace())) {

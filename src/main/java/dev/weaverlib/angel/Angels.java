@@ -235,6 +235,10 @@ public final class Angels {
     }
 
     public static boolean awaken(ServerPlayer player) {
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_powers_forbidden"), true);
+            return false;
+        }
         if(!PaladinRestrictions.allow(player,true))return false;
         int points = AngelProgress.points(player);
         if (points < AngelLevels.ENTRY) {
@@ -258,6 +262,11 @@ public final class Angels {
     }
 
     public static void handle(ServerPlayer player, AngelAction action) {
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_powers_forbidden"), true);
+            enforcePaladin(player);
+            return;
+        }
         if(action.action()==AngelAction.ATTACK && !transformed(player) && player.isAlive() && !player.isSpectator()
                 && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger() && player.hasEffect(RadiantSpells.HURRICANE)) {
             var scroll=DivineScroll.effect(player,"hurricane");
@@ -668,7 +677,8 @@ public final class Angels {
             if (player.tickCount % 20 == 0) sync(player);
             return;
         }
-        if (PaladinRestrictions.blocked(player) || !player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
+        if (PaladinRestrictions.blocked(player) || dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)
+                || !player.isAlive() || player.isSpectator() || player.isSleeping() || s.level != player.serverLevel()
                 || rank(player) < (retribution(player) ? 3 : inferno(player) ? 2 : 1)) {
             revert(player);
             return;

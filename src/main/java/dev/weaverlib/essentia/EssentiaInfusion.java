@@ -1,6 +1,8 @@
 package dev.weaverlib.essentia;
 
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
+import com.leclowndu93150.thaumaturge.api.aspect.AspectInstance;
+import com.leclowndu93150.thaumaturge.content.aura.node.BlockEntityNode;
 import com.leclowndu93150.thaumaturge.content.essentia.jar.AbstractBlockEntityJar;
 import com.leclowndu93150.thaumaturge.content.essentia.jar.BlockEntityJar;
 import com.leclowndu93150.thaumaturge.content.infusion.BlockPedestal;
@@ -74,6 +76,7 @@ public final class EssentiaInfusion {
     };
     private static final int[][] JARS = {{0, -3}, {3, 0}, {0, 3}, {-3, 0}};
     private static final ConcurrentHashMap<UUID, Long> NEXT_POWER = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<UUID, Long> NEXT_NODE_TAP = new ConcurrentHashMap<>();
 
     private EssentiaInfusion() {}
 
@@ -98,12 +101,21 @@ public final class EssentiaInfusion {
         return player.getExistingData(ACTIVE).orElse(false);
     }
 
+    public static boolean hasImbuement(Player player) {
+        return aspect(player) != EssentiaAspect.NONE && reserve(player) > 0;
+    }
+
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(TABLE_ITEM.get());
     }
 
     public static void performRitual(ServerPlayer player, BlockPos center) {
         Level level = player.level();
+        if (dev.weaverlib.angel.Angels.rank(player) > 0) {
+            level.explode(null, player.getX(), player.getY(), player.getZ(), 14.0F, Level.ExplosionInteraction.BLOCK);
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_ritual_failure"), false);
+            return;
+        }
         for (int[] offset : PEDESTALS) {
             BlockPos pedestalPos = center.offset(offset[0], 0, offset[1]);
             if (!level.hasChunkAt(pedestalPos) || !(level.getBlockState(pedestalPos).getBlock() instanceof BlockPedestal)) {
@@ -164,6 +176,8 @@ public final class EssentiaInfusion {
         player.setData(RESERVE, CAPACITY);
         player.setData(ACTIVE, false);
         NEXT_POWER.remove(player.getUUID());
+        dev.weaverlib.spell.EternalSpells.clearWoven(player);
+        dev.weaverlib.spell.ChannelSpells.clearWoven(player);
         player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_complete",
             Component.translatable("weaverlib.essentia.aspect." + chosen.id())), false);
         level.playSound(null, center, net.minecraft.sounds.SoundEvents.ENCHANTMENT_TABLE_USE,
@@ -210,9 +224,7 @@ public final class EssentiaInfusion {
         if (now % 20 != 0) return;
         int remaining = reserve(player) - 1;
         if (remaining <= 0) {
-            player.setData(RESERVE, 0);
-            player.setData(ACTIVE, false);
-            player.displayClientMessage(Component.translatable("weaverlib.essentia.depleted"), true);
+            deplete(player);
             return;
         }
         player.setData(RESERVE, remaining);
@@ -233,6 +245,45 @@ public final class EssentiaInfusion {
                 player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 45, 0, true, false, true));
             }
             case NONE -> player.setData(ACTIVE, false);
+        }
+    }
+
+    private static void deplete(ServerPlayer player) {
+        player.setData(RESERVE, 0);
+        player.setData(ACTIVE, false);
+        player.setData(ASPECT, EssentiaAspect.NONE.ordinal());
+        NEXT_POWER.remove(player.getUUID());
+        player.displayClientMessage(Component.translatable("weaverlib.essentia.depleted"), true);
+    }
+
+    /** One wand-style node tap: one matching point, or two points of any other aspect. */
+    public static void drainNode(ServerPlayer player, BlockPos pos) {
+        if (!hasImbuement(player) || !player.getMainHandItem().isEmpty() || reserve(player) >= CAPACITY
+                || !player.serverLevel().hasChunkAt(pos)
+                || !(player.serverLevel().getBlockEntity(pos) instanceof BlockEntityNode node)) return;
+        long now = player.serverLevel().getGameTime();
+        if (NEXT_NODE_TAP.getOrDefault(player.getUUID(), 0L) > now) return;
+        var hit = player.pick(player.blockInteractionRange(), 1.0F, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                || !blockHit.getBlockPos().equals(pos)) return;
+
+        EssentiaAspect infused = aspect(player);
+        ResourceKey<IAspect> infusedKey = ResourceKey.create(IAspect.REGISTRY_KEY, infused.thaumaturgeId());
+        Holder<IAspect> matching = player.registryAccess().registryOrThrow(IAspect.REGISTRY_KEY)
+            .getHolderOrThrow(infusedKey);
+        if (node.amountOf(matching) > 0 && node.drain(matching, 1)) {
+            player.setData(RESERVE, reserve(player) + 1);
+            NEXT_NODE_TAP.put(player.getUUID(), now + 5);
+            return;
+        }
+        for (AspectInstance stored : node.getAspects().entries()) {
+            if (stored.amount() < 2 || stored.aspect().unwrapKey().map(ResourceKey::location)
+                    .filter(infusedKey.location()::equals).isPresent()) continue;
+            if (node.drain(stored.aspect(), 2)) {
+                player.setData(RESERVE, reserve(player) + 1);
+                NEXT_NODE_TAP.put(player.getUUID(), now + 5);
+                return;
+            }
         }
     }
 
@@ -260,6 +311,7 @@ public final class EssentiaInfusion {
             case VICTUS -> vitalPulse(player);
             case NONE -> { return; }
         }
+        if (reserve(player) <= 0) deplete(player);
     }
 
     private static void airBurst(ServerPlayer player) {
@@ -338,5 +390,6 @@ public final class EssentiaInfusion {
 
     private static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         NEXT_POWER.remove(event.getEntity().getUUID());
+        NEXT_NODE_TAP.remove(event.getEntity().getUUID());
     }
 }

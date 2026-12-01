@@ -210,6 +210,12 @@ public final class WeaverLib {
                     dev.weaverlib.essentia.EssentiaInfusion.handle(player, action);
                 }
             });
+        registrar.playToServer(dev.weaverlib.essentia.EssentiaNodeTap.TYPE,
+            dev.weaverlib.essentia.EssentiaNodeTap.CODEC, (action, context) -> {
+                if (context.player() instanceof ServerPlayer player) {
+                    dev.weaverlib.essentia.EssentiaInfusion.drainNode(player, action.pos());
+                }
+            });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());
         registrar.playToServer(CastInscription.TYPE, CastInscription.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
@@ -413,6 +419,10 @@ public final class WeaverLib {
 
     private static boolean beginAttempt(ServerPlayer player, boolean checkWarp, boolean inscribed) {
         if(!inscribed && !PaladinRestrictions.allow(player,true))return false;
+        if (dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.weaving_forbidden"), true);
+            return false;
+        }
         int now = player.serverLevel().getServer().getTickCount();
         Integer until = NEXT_ATTEMPT.get(player.getUUID());
         if (!player.isAlive() || player.isSpectator() || (until != null && now - until < 0)) {
