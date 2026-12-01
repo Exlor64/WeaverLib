@@ -1,6 +1,7 @@
 package dev.weaverlib.angel;
 
 import dev.weaverlib.WeaverLib;
+import net.minecraft.server.level.ServerPlayer;
 import io.netty.buffer.ByteBuf;
 import java.util.function.Consumer;
 import net.minecraft.network.codec.StreamCodec;
@@ -11,8 +12,17 @@ import net.minecraft.world.phys.Vec3;
 public record AngelBurst(int kind, Vec3 from, Vec3 to, float power, int id) implements CustomPacketPayload {
     /** Packet flag: animated mesh effects only, with no native particles. */
     public static final int FIRE = 64;
+    /** Visual palette flag for angel spells cast through the Grimoire. */
+    public static final int TOME = 128;
     public boolean fire() { return (kind & FIRE) != 0; }
-    public int effect() { return kind & ~FIRE; }
+    public boolean tome() { return (kind & TOME) != 0; }
+    public int effect() { return kind & ~(FIRE | TOME); }
+    public static int styledKind(ServerPlayer player, int kind) {
+        return GrimoireItem.angelic(player) ? kind | TOME : kind;
+    }
+    public static int styledKind(boolean tome, int kind) {
+        return tome ? kind | TOME : kind;
+    }
 
     public AngelBurst(int kind, Vec3 from, Vec3 to) { this(kind, from, to, 0, 0); }
     public AngelBurst(int kind, Vec3 from, Vec3 to, float power) { this(kind, from, to, power, 0); }
