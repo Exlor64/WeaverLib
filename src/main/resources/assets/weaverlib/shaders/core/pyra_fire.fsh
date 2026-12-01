@@ -29,7 +29,8 @@ void main() {
     bool trail = flameColor.r > 0.75;
     bool core = flameColor.r > 0.06 && flameColor.r < 0.20;
     bool jet = flameColor.g < 0.25;
-    bool gildedWing = flameColor.b < 0.75;
+    bool tome = flameColor.b < 0.20;
+    bool gildedWing = !tome && flameColor.b < 0.75;
     vec2 uv = flameUV;
     float variation = flameColor.g > 0.25 && flameColor.g < 0.999 ? (1.0 - flameColor.g) * 37.0 : 0.0;
     // Eddies advect toward the tips; higher frequencies stretch into fine flame filaments.
@@ -50,16 +51,26 @@ void main() {
     }
     if (jet) flame = smoothstep(0.46, 0.80, billow + filament * 0.12);
     if (trail) edge *= pow(max(0.0, sin(clamp(uv.x, 0.0, 1.0) * 3.14159)), 0.7);
-    vec3 color = mix(vec3(0.55, 0.012, 0.025), vec3(1.0, 0.16, 0.025), smoothstep(0.24, 0.70, heat));
-    color = mix(color, vec3(1.0, 0.67, 0.16), smoothstep(0.73, 0.94, heat) * 0.78);
-    if (gildedWing) {
-        // Optional gold tint for specialized flame surfaces.
-        float gold = 0.32 + 0.42 * filament + 0.12 * heat;
-        color = mix(color, vec3(1.0, 0.76, 0.25), min(0.86, gold));
+    vec3 color;
+    if (tome) {
+        color = mix(vec3(0.008, 0.003, 0.018), vec3(0.30, 0.035, 0.62),
+            smoothstep(0.24, 0.70, heat));
+        color = mix(color, vec3(0.76, 0.55, 1.0), smoothstep(0.73, 0.94, heat) * 0.58);
+    } else {
+        color = mix(vec3(0.55, 0.012, 0.025), vec3(1.0, 0.16, 0.025), smoothstep(0.24, 0.70, heat));
+        color = mix(color, vec3(1.0, 0.67, 0.16), smoothstep(0.73, 0.94, heat) * 0.78);
+        if (gildedWing) {
+            // Optional gold tint for specialized flame surfaces.
+            float gold = 0.32 + 0.42 * filament + 0.12 * heat;
+            color = mix(color, vec3(1.0, 0.76, 0.25), min(0.86, gold));
+        }
     }
     if (core) {
-        color = mix(vec3(1.0, 0.32, 0.035), vec3(1.0, 0.95, 0.68),
-            smoothstep(0.30, 0.84, billow + filament * 0.28));
+        color = tome
+            ? mix(vec3(0.075, 0.008, 0.19), vec3(0.82, 0.68, 1.0),
+                smoothstep(0.30, 0.84, billow + filament * 0.28))
+            : mix(vec3(1.0, 0.32, 0.035), vec3(1.0, 0.95, 0.68),
+                smoothstep(0.30, 0.84, billow + filament * 0.28));
         flame = 0.60 + 0.40 * flame;
         edge = 0.72 + 0.28 * tip;
     }
