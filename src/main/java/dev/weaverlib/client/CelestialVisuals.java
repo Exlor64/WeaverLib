@@ -64,7 +64,7 @@ final class CelestialVisuals {
             for(int i=0;i<16;i++){
                 double angle=i*Math.TAU/16;
                 Vec3 p=new Vec3(Math.cos(angle)*radius,.09,Math.sin(angle)*radius);
-                rune(out,pose,p,.30,angle,fade*.85);
+                rune(out,pose,p,.30,angle,fade*.85,e.tomeTheme());
                 line(out,pose,p,p.scale(.88).add(0,.01,0),.025,AngelPalette.color(0xFFE4A0,e.tomeTheme()),fade*.35);
             }
         }else if(e.role()==CelestialEntity.CHAINS){
