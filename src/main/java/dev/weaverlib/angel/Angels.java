@@ -132,6 +132,7 @@ public final class Angels {
     public static void register(IEventBus bus, net.neoforged.fml.ModContainer container) {
         AngelFuel.register(container);
         ATTACHMENTS.register(bus);
+        AngelSpellProgression.register(bus);
         AngelItems.register(bus);
         AngelProgress.register(bus);
         AngelAwakening.register();
@@ -591,7 +592,7 @@ public final class Angels {
         var s = session(player);
         if(!s.active && AngelicCasting.ready(player) && RadiantSpells.hurricane(player)
                 && player.getMainHandItem().isEmpty() && !player.isUsingItem() && !player.isSleeping() && !player.isPassenger()) {
-            if(now<s.nextAttack || !AngelicCasting.pay(player,5,RadiantSpells.hurricanePower(player)))return;
+            if(now<s.nextAttack || !AngelicCasting.payForSpell(player,AngelSpellRules.HURRICANE,5,RadiantSpells.hurricanePower(player)))return;
             s.nextAttack=now+12;RadiantSpells.hurricaneMelee(player);return;
         }
         if (!canUseWings(player) || now < s.nextAttack || s.defendUntil >= now || s.charge.started() >= 0) return;

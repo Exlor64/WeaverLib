@@ -43,7 +43,7 @@ public final class CelestialEntity extends Entity {
     }
     void init(int role, ServerPlayer owner, Entity target, Vec3 at, double size, int life) {
         power=AngelicCasting.power(owner);scroll=DivineScroll.current(owner);
-        if(role==GATE || role==SEAL || role==REFLECT || role==BARRICADE || role==LIGHT)life=AngelicCastingRules.ticks(life,power);
+        life=AngelicCastingRules.ticks(life,power);
         entityData.set(HEALTH,(float)(25*power));
         entityData.set(ROLE,role);entityData.set(OWNER,owner.getId());entityData.set(TARGET,target==null?-1:target.getId());
         entityData.set(SIZE,(float)size);entityData.set(LIFE,life);entityData.set(START,level().getGameTime());
@@ -108,7 +108,7 @@ public final class CelestialEntity extends Entity {
         if(role()==CHAINS || role()==SEAL) {
             Entity t=target();
             if(t==null && joint==null || t!=null && (!t.isAlive() || t.isSpectator() || t.isPassenger() || t.position().distanceToSqr(fixed)>16*16)) {discard();return;}
-            if(role()==SEAL && !AngelicCasting.pay(p,CelestialRules.sealUpkeep(size()),power)) {discard();return;}
+            if(role()==SEAL && !AngelicCasting.payForSpell(p,AngelSpellRules.SEAL,CelestialRules.sealUpkeep(size()),power)) {discard();return;}
             if(t!=null)reassert();
         } else if(role()==GATE) PaladinOaths.tickGate(this,p);
         else if(role()==SKY) {
@@ -123,7 +123,7 @@ public final class CelestialEntity extends Entity {
                 }
             }
         } else if(role()==GROUNDS) {
-            if(!AngelicCasting.pay(p,15.0/20,power)) {discard();return;}
+            if(!AngelicCasting.payForSpell(p,AngelSpellRules.HOLY_GROUNDS,15.0/20,power)) {discard();return;}
             if(((long)age(0))%20==0) for(LivingEntity t:level().getEntitiesOfClass(LivingEntity.class,getBoundingBox().inflate(16),
                     e->e.isAlive() && e.distanceToSqr(position())<=256 && !CelestialSpells.aligned(p,e))) {
                 if(isRemoved() || !AngelicCasting.ready(p))break;

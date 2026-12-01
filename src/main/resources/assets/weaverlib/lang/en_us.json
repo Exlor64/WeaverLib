@@ -145,6 +145,8 @@
   "weaverlib.angel.no_target": "No target within reach.",
   "weaverlib.angel.no_smelting": "The held item has no smelting recipe.",
   "weaverlib.angel.spell_preview": "%s · %s Grace",
+  "weaverlib.angel.spell_progress": "Level %s · %s%% strength · %s/%s points",
+  "weaverlib.angel.spell_mastered": "Level 5 · Mastered",
   "weaverlib.angel.spell.healing": "Healing Flames",
   "weaverlib.angel.spell.smite": "Smite",
   "weaverlib.angel.spell.repel": "Repel the Wicked",

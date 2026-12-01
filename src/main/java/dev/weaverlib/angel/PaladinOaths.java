@@ -111,7 +111,7 @@ final class PaladinOaths {
         var scroll=DivineScroll.claimOffer(nonce);
         if(lord==null || !lord.isAlive() || !paladin.isAlive() || (scroll==null && (!AngelicCasting.ready(lord) || Angels.view(lord).rank()<3)) || !paladin(paladin)
                 || lord(paladin)!=null || lord.level()!=paladin.level() || lord.distanceToSqr(paladin)>Math.pow(32*offer.power(),2) || paladin.server.getTickCount()>offer.until())return 0;
-        boolean paid=DivineScroll.with(lord,scroll,true,()->AngelicCasting.pay(lord,40,offer.power()));
+        boolean paid=DivineScroll.with(lord,scroll,true,()->AngelicCasting.payForSpell(lord,AngelSpellRules.OATH,40,offer.power()));
         if(!paid){paladin.sendSystemMessage(Component.literal("Your angel cannot fulfill the oath right now."));return 0;}
         Angels.data(lord).putInt("LastInvocation",3);
         paladin.getPersistentData().putUUID(LORD,lord.getUUID());

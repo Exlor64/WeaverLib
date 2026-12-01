@@ -77,7 +77,8 @@ public final class RadiantSpells {
         if(spell==AngelSpellRules.CURSE){curse(p);return;}
         if(spell==AngelSpellRules.RETRIBUTIVE_SMITE) {
             if(p.hasEffect(RETRIBUTIVE_SMITE) || !AngelicCasting.pay(p,AngelSpellRules.cost(spell)))return;
-            AngelicCasting.remember(p,"smite");p.addEffect(new MobEffectInstance(RETRIBUTIVE_SMITE,RadiantRules.RETRIBUTIVE_TICKS,0,false,false,true));
+            AngelicCasting.remember(p,"smite");p.addEffect(new MobEffectInstance(RETRIBUTIVE_SMITE,
+                Math.max(1,(int)Math.ceil(RadiantRules.RETRIBUTIVE_TICKS*AngelicCasting.mastery(p,spell))),0,false,false,true));
             p.level().playSound(null,p,net.minecraft.sounds.SoundEvents.BEACON_POWER_SELECT,net.minecraft.sounds.SoundSource.PLAYERS,.8F,.75F);
             return;
         }
@@ -86,7 +87,9 @@ public final class RadiantSpells {
             if(p.hasEffect(effect) || !AngelicCasting.pay(p,AngelSpellRules.cost(spell)))return;
             AngelicCasting.remember(p,spell==AngelSpellRules.HURRICANE?"hurricane":"armor");
             if(spell==AngelSpellRules.HURRICANE)p.setData(HURRICANE_POWER,(float)AngelicCasting.power(p));
-            p.addEffect(new MobEffectInstance(effect,spell==AngelSpellRules.HURRICANE?RadiantRules.HURRICANE_TICKS:RadiantRules.ARMOR_TICKS,0,false,false));
+            int duration=Math.max(1,(int)Math.ceil((spell==AngelSpellRules.HURRICANE?RadiantRules.HURRICANE_TICKS:RadiantRules.ARMOR_TICKS)
+                *AngelicCasting.mastery(p,spell)));
+            p.addEffect(new MobEffectInstance(effect,duration,0,false,false));
             if(spell==AngelSpellRules.ARMOR)spawn(p,CelestialEntity.ARMOR,p,p.position(),1,RadiantRules.ARMOR_TICKS);
             return;
         }
@@ -126,18 +129,22 @@ public final class RadiantSpells {
     private static void boon(ServerPlayer p) {
         var recorded=DivineScroll.current(p);
         double reserve=recorded==null?Angels.energy(p):recorded.reserve();boolean transformed=recorded==null?Angels.transformed(p):recorded.power()>=1;
-        double cost=AngelicCastingRules.boonCost(reserve,transformed);
-        if(cost<0){p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.boon_insufficient",300*AngelicCasting.power(p)),true);return;}
+        double graceCostMultiplier=AngelicCasting.graceCostMultiplier(p,AngelSpellRules.BOON);
+        double cost=AngelicCastingRules.boonCost(reserve,transformed,graceCostMultiplier);
+        if(cost<0){p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.boon_insufficient",
+            300*AngelicCasting.basePower(p)*graceCostMultiplier),true);return;}
         Entity aimed=DivineScroll.crouching(p)?p:CelestialSpells.aim(p,32,e->e instanceof LivingEntity);
         if(!(aimed instanceof LivingEntity target) || !target.isAlive() || target.isSpectator()) {
             p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.boon_target"),true);return;
         }
-        int duration=AngelicCastingRules.boonTicks(reserve,transformed);
-        var effects=java.util.List.of(new MobEffectInstance(MobEffects.DAMAGE_BOOST,duration,2,false,false,true),
-            new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,duration,1,false,false,true),
-            new MobEffectInstance(MobEffects.REGENERATION,duration,2,false,false,true),
-            new MobEffectInstance(MobEffects.MOVEMENT_SPEED,duration,1,false,false,true),
-            new MobEffectInstance(MobEffects.DIG_SPEED,duration,1,false,false,true)).stream().filter(effect->{
+        int duration=Math.max(1,(int)Math.ceil(AngelicCastingRules.boonTicks(reserve,transformed,graceCostMultiplier)
+            *AngelicCasting.mastery(p,AngelSpellRules.BOON)));
+        double mastery=AngelicCasting.mastery(p,AngelSpellRules.BOON);
+        var effects=java.util.List.of(new MobEffectInstance(MobEffects.DAMAGE_BOOST,duration,amplifier(2,mastery),false,false,true),
+            new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE,duration,amplifier(1,mastery),false,false,true),
+            new MobEffectInstance(MobEffects.REGENERATION,duration,amplifier(2,mastery),false,false,true),
+            new MobEffectInstance(MobEffects.MOVEMENT_SPEED,duration,amplifier(1,mastery),false,false,true),
+            new MobEffectInstance(MobEffects.DIG_SPEED,duration,amplifier(1,mastery),false,false,true)).stream().filter(effect->{
                 var old=target.getEffect(effect.getEffect());
                 return target.canBeAffected(effect) && (old==null || old.getAmplifier()<effect.getAmplifier()
                     || !old.isInfiniteDuration() && old.getDuration()<duration);
@@ -149,6 +156,7 @@ public final class RadiantSpells {
         cost=AngelItems.cost(p,cost);
         if(recorded==null){if(!AngelicCasting.ready(p) || Angels.energy(p)<cost)return;Angels.setEnergy(p,Angels.energy(p)-cost);DivineScroll.paid(p);}
         else {if(!DivineScroll.payment(p,recorded.budget(),true))return;cost=0;}
+        AngelicCasting.successfulUse(p);
         for(var effect:effects)target.addEffect(effect,p);
         p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.boon_cast",
             String.format(java.util.Locale.ROOT,"%.1f",cost),target.getDisplayName()),true);
@@ -157,12 +165,16 @@ public final class RadiantSpells {
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayersNear(p.serverLevel(),null,at.x,at.y,at.z,64,
             new AngelBurst(AngelBurst.ANGEL_CLEANSE,at,at,1,target.getId()));
     }
+    private static int amplifier(int normal, double mastery) {
+        return Math.max(0,(int)Math.ceil((normal+1)*mastery)-1);
+    }
     private static void curse(ServerPlayer p) {
         Entity aimed=CelestialSpells.aim(p,32,e->e instanceof LivingEntity living && Angels.canHit(p,living));
         if(!(aimed instanceof LivingEntity target)) {
             p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.curse_target"),true);return;
         }
-        var effect=new MobEffectInstance(DIVINE_CURSE,RadiantRules.CURSE_TICKS,0,false,false,true);
+        var effect=new MobEffectInstance(DIVINE_CURSE,Math.max(1,(int)Math.ceil(RadiantRules.CURSE_TICKS
+            *AngelicCasting.mastery(p,AngelSpellRules.CURSE))),0,false,false,true);
         var old=target.getEffect(DIVINE_CURSE);
         if(!target.canBeAffected(effect) || old!=null && (old.isInfiniteDuration() || old.getDuration()>=effect.getDuration()
                 || DivineCurse.strength(target)>AngelicCasting.power(p)))return;
@@ -215,7 +227,7 @@ public final class RadiantSpells {
         DivineScroll.run(p,DivineScroll.effect(p,"armor"),()->{
             if(!AngelicCasting.ready(p))return;
             double power=AngelicCasting.remembered(p,"armor");
-            if(AngelicCasting.pay(p,RadiantRules.armorCost(event.getNewDamage()),power))event.setNewDamage((float)AngelicCastingRules.armoredDamage(event.getNewDamage(),power));else p.removeEffect(ARMOR);
+            if(AngelicCasting.payForSpell(p,AngelSpellRules.ARMOR,RadiantRules.armorCost(event.getNewDamage()),power))event.setNewDamage((float)AngelicCastingRules.armoredDamage(event.getNewDamage(),power));else p.removeEffect(ARMOR);
         });
     }
     private static void projectileImpact(ProjectileImpactEvent event) {
@@ -304,7 +316,8 @@ public final class RadiantSpells {
     }
     private static void solar(CelestialEntity e,ServerPlayer p) {
         Vec3 from=e.position(),forward=p.getLookAngle();
-        var hit=p.level().clip(new ClipContext(from,from.add(forward.scale(RadiantRules.SOLAR_RANGE)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
+        double range=RadiantRules.SOLAR_RANGE*e.power();
+        var hit=p.level().clip(new ClipContext(from,from.add(forward.scale(range)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
         Vec3 to=SableBindings.global(p.level(),hit.getLocation());
         e.setYRot(p.getYRot());e.setXRot(p.getXRot());e.beamLength(from.distanceTo(to));
         if((int)e.age(0)%10!=1)return;
