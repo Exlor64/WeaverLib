@@ -30,7 +30,7 @@ public final class GrimoireRenderer extends BlockEntityWithoutLevelRenderer {
         pose.translate(.5,.5,.5);
         pose.mulPose(Axis.XP.rotationDegrees(90));
         pose.scale(1.25F,-1.25F,1.25F);
-        pose.translate(0,-24,0);
+        pose.translate(0,-24.0F / 16.0F,0);
         if(context==ItemDisplayContext.GUI)pose.mulPose(Axis.ZP.rotationDegrees(-18));
         float age=(System.currentTimeMillis()%120000L)/50F;
         model.animate(age,!GrimoireItem.isUnchained(stack));
