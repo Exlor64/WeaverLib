@@ -21,6 +21,8 @@ public final class WarpCasting {
     private static final int INSCRIPTION_WARP = 20;
     private static final ResourceLocation VIS_MULTIPLIER =
         ResourceLocation.fromNamespaceAndPath(WeaverLib.ID, "warp_vis_multiplier");
+    private static final ResourceLocation GRIMOIRE_FUEL =
+        ResourceLocation.fromNamespaceAndPath(WeaverLib.ID,"grimoire_vis_fuel");
     private static final ThreadLocal<Cast> RUNE_CAST = new ThreadLocal<>();
 
     private WarpCasting() {}
@@ -77,6 +79,8 @@ public final class WarpCasting {
         // Native carriers and continuations preserve SpellState after the original cast ends.
         var stats = new HashMap<>(state.stats());
         stats.put(VIS_MULTIPLIER, (float) RUNE_VIS_MULTIPLIER);
+        if(caster instanceof ServerPlayer player && dev.weaverlib.angel.GrimoireItem.weaving(player))
+            stats.put(GRIMOIRE_FUEL,1F);
         return new SpellState(stats);
     }
 
@@ -84,6 +88,7 @@ public final class WarpCasting {
         return state.stats().containsKey(VIS_MULTIPLIER) ? runeVisCost(normalVis) : normalVis;
     }
     public static boolean isWoven(SpellState state){return state.stats().containsKey(VIS_MULTIPLIER);}
+    static boolean usesGrimoireFuel(SpellState state){return state.stats().containsKey(GRIMOIRE_FUEL);}
 
     private record Cast(ServerPlayer caster, Spell spell) {}
 }

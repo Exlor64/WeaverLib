@@ -442,6 +442,7 @@ public final class WeaverLib {
 
     private static FocusTier focusLimits(ServerPlayer player, boolean inscribed) {
         int compatibilityLimit=NeoVitaeCompatibility.maximumComplexity(player, inscribed);
+        if(!inscribed && dev.weaverlib.angel.GrimoireItem.weaving(player))compatibilityLimit=Math.min(75,compatibilityLimit);
         int maximumComplexity=AccessRules.maximumComplexity(PaladinRestrictions.blocked(player),compatibilityLimit);
         return new FocusTier(maximumComplexity,
             MAX_SPELL_DEPTH, MAX_SPELL_BRANCHES, MAX_SPELL_REPEATS);
@@ -514,6 +515,14 @@ public final class WeaverLib {
         }
         if (inscription == null) {
             float cost = WarpCasting.runeVisCost(normalCost);
+            if (dev.weaverlib.angel.GrimoireItem.weaving(player)) {
+                if (!dev.weaverlib.angel.GrimoireItem.payVis(player, cost)) {
+                    message(player, "insufficient_vis", cost);
+                    return -1;
+                }
+                if (complexity > 0) WarpCasting.addCastingWarp(player, complexity);
+                return cost;
+            }
             if (!payAmbient(player, cost)) {
                 return -1;
             }

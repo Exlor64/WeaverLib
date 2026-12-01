@@ -1,0 +1,207 @@
+package dev.weaverlib.angel;
+
+import dev.weaverlib.WeaverLib;
+import com.leclowndu93150.thaumaturge.api.items.ChargeDisplay;
+import com.leclowndu93150.thaumaturge.api.items.ChargeProfile;
+import com.leclowndu93150.thaumaturge.api.items.RechargeAccess;
+import com.leclowndu93150.thaumaturge.registry.TTDataComponents;
+import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+/** The chained sentient book that mediates access to Weaver and angel spell systems. */
+public final class GrimoireItem extends Item {
+    private static final String ROOT = "weaverlib_grimoire";
+    private static final String UNCHAINED = "Unchained";
+    private static final String MODE = "Mode";
+    private static final String GRACE = "Grace";
+    public static final double GRACE_CAPACITY=750;
+    public static final int VIS_CAPACITY=300;
+    private static final ChargeProfile VIS_PROFILE=new ChargeProfile(VIS_CAPACITY,ChargeDisplay.NEVER);
+    public static final String WEAVING = "weaving";
+    public static final String ANGELIC = "angelic";
+
+    public GrimoireItem(Properties properties) {
+        super(properties.stacksTo(1)
+            .component(TTDataComponents.RECHARGEABLE.get(),VIS_PROFILE)
+            .component(TTDataComponents.CHARGE.get(),0));
+    }
+
+    public static void register(){
+        NeoForge.EVENT_BUS.addListener(GrimoireItem::playerTick);
+    }
+
+    public static boolean isUnchained(ItemStack stack) {
+        return data(stack).copyTag().getCompound(ROOT).getBoolean(UNCHAINED);
+    }
+
+    public static String mode(ItemStack stack) {
+        String mode=data(stack).copyTag().getCompound(ROOT).getString(MODE);
+        return ANGELIC.equals(mode)?ANGELIC:WEAVING;
+    }
+
+    public static boolean weaving(Player player) {
+        ItemStack stack=held(player);
+        return !stack.isEmpty() && isUnchained(stack) && WEAVING.equals(mode(stack));
+    }
+
+    public static boolean angelic(Player player) {
+        ItemStack stack=held(player);
+        return !stack.isEmpty() && isUnchained(stack) && ANGELIC.equals(mode(stack));
+    }
+
+    public static boolean holding(Player player) {
+        return !held(player).isEmpty();
+    }
+
+    public static double grace(ItemStack stack){
+        return Math.clamp(data(stack).copyTag().getCompound(ROOT).getDouble(GRACE),0,GRACE_CAPACITY);
+    }
+
+    public static void setGrace(ItemStack stack,double value){
+        var tag=data(stack).copyTag();
+        var state=tag.getCompound(ROOT);
+        state.putDouble(GRACE,Math.clamp(Double.isFinite(value)?value:0,0,GRACE_CAPACITY));
+        tag.put(ROOT,state);
+        stack.set(DataComponents.CUSTOM_DATA,CustomData.of(tag));
+    }
+
+    public static boolean canPayGrace(Player player,double cost){
+        ItemStack stack=held(player);
+        return !stack.isEmpty() && isUnchained(stack) && ANGELIC.equals(mode(stack))
+            && Double.isFinite(cost) && cost>=0 && grace(stack)+1.0e-9>=cost;
+    }
+
+    public static boolean payGrace(ServerPlayer player,double cost,boolean commit){
+        ItemStack stack=held(player);
+        if(!canPayGrace(player,cost)){
+            player.displayClientMessage(Component.translatable("weaverlib.grimoire.insufficient_grace",
+                String.format(java.util.Locale.ROOT,"%.1f",cost),String.format(java.util.Locale.ROOT,"%.1f",grace(stack))),true);
+            return false;
+        }
+        if(commit){setGrace(stack,grace(stack)-cost);player.getInventory().setChanged();player.inventoryMenu.broadcastChanges();}
+        return true;
+    }
+
+    /** Books use Thaumaturge's native rechargeable-item component, so pedestals and vis amulets work. */
+    public static boolean payVis(Player player,float cost){
+        ItemStack stack=held(player);
+        if(stack.isEmpty() || !isUnchained(stack) || !WEAVING.equals(mode(stack))
+                || !Float.isFinite(cost) || cost<0 || RechargeAccess.storedVis(stack)<cost){
+            if(player instanceof ServerPlayer server && !stack.isEmpty())server.displayClientMessage(
+                Component.translatable("weaverlib.grimoire.insufficient_vis",
+                    String.format(java.util.Locale.ROOT,"%.1f",cost),String.format(java.util.Locale.ROOT,"%.1f",RechargeAccess.storedVis(stack))),true);
+            return false;
+        }
+        return cost<=0 || RechargeAccess.spendVis(stack,(int)Math.ceil(cost));
+    }
+
+    private static void playerTick(PlayerTickEvent.Post event){
+        if(!(event.getEntity() instanceof ServerPlayer player) || player.tickCount%20!=0)return;
+        ItemStack stack=held(player);
+        if(stack.isEmpty() || !isUnchained(stack) || !SunstoneItem.sunlight(player.level(),player.blockPosition().above()))return;
+        setGrace(stack,grace(stack)+AngelEnergy.sunlightPerSecond(3));
+        player.getInventory().setChanged();
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    @Override
+    public boolean onEntityItemUpdate(ItemStack stack,ItemEntity entity){
+        if(entity.level().isClientSide || entity.tickCount%20!=0 || !isUnchained(stack)
+                || !SunstoneItem.sunlight(entity.level(),entity.blockPosition().above()))return false;
+        setGrace(stack,grace(stack)+AngelEnergy.sunlightPerSecond(3));
+        return false;
+    }
+
+    private static ItemStack held(Player player) {
+        ItemStack main=player.getMainHandItem();
+        if(main.is(AngelItems.GRIMOIRE.get()))return main;
+        ItemStack off=player.getOffhandItem();
+        return off.is(AngelItems.GRIMOIRE.get())?off:ItemStack.EMPTY;
+    }
+
+    static ItemStack heldStack(Player player){return held(player);}
+
+    private static CustomData data(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY);
+    }
+
+    private InteractionResultHolder<ItemStack> use(Level level, Player player, ItemStack stack, InteractionHand hand) {
+        if(!isUnchained(stack)) {
+            if(!level.isClientSide)player.displayClientMessage(Component.translatable("weaverlib.grimoire.chained"),true);
+            return InteractionResultHolder.fail(stack);
+        }
+        if(player.isShiftKeyDown()) {
+            if(!level.isClientSide)cycleMode(player,stack);
+            return InteractionResultHolder.sidedSuccess(stack,level.isClientSide);
+        }
+        if(level.isClientSide)dev.weaverlib.client.WeaverClient.openGrimoire(mode(stack));
+        return InteractionResultHolder.sidedSuccess(stack,level.isClientSide);
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        return use(level,player,player.getItemInHand(hand),hand);
+    }
+
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        var player=context.getPlayer();
+        if(player==null)return InteractionResult.PASS;
+        var result=use(context.getLevel(),player,context.getItemInHand(),context.getHand());
+        return result.getResult();
+    }
+
+    private void cycleMode(Player player,ItemStack stack) {
+        var tag=data(stack).copyTag();
+        var state=tag.getCompound(ROOT);
+        String next=ANGELIC.equals(state.getString(MODE))?WEAVING:ANGELIC;
+        state.putString(MODE,next);
+        tag.put(ROOT,state);
+        stack.set(DataComponents.CUSTOM_DATA,CustomData.of(tag));
+        player.displayClientMessage(Component.translatable("weaverlib.grimoire.mode."+next),true);
+        player.getInventory().setChanged();
+        if(player instanceof ServerPlayer server)server.inventoryMenu.broadcastChanges();
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack,TooltipContext context,List<Component> lines,TooltipFlag flag) {
+        lines.add(Component.translatable(isUnchained(stack)?"weaverlib.grimoire.mode."+mode(stack):"weaverlib.grimoire.chained_hint"));
+        if(isUnchained(stack)){
+            lines.add(Component.translatable("weaverlib.grimoire.mode_hint"));
+            lines.add(Component.translatable("weaverlib.grimoire.grace",String.format(java.util.Locale.ROOT,"%.1f",grace(stack)),(int)GRACE_CAPACITY));
+            lines.add(Component.translatable("weaverlib.grimoire.vis",RechargeAccess.storedVis(stack),VIS_CAPACITY));
+        }
+    }
+
+    @Override
+    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+        consumer.accept(new IClientItemExtensions() {
+            private dev.weaverlib.client.GrimoireRenderer renderer;
+            @Override public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                if(renderer==null) {
+                    var minecraft=net.minecraft.client.Minecraft.getInstance();
+                    renderer=new dev.weaverlib.client.GrimoireRenderer(
+                        minecraft.getBlockEntityRenderDispatcher(),minecraft.getEntityModels());
+                }
+                return renderer;
+            }
+        });
+    }
+}

@@ -274,7 +274,9 @@ public final class Angels {
             if(scroll!=null){var state=session(player);long tick=player.serverLevel().getGameTime();if(tick>=state.nextAttack){state.nextAttack=tick+12;DivineScroll.run(player,scroll,()->RadiantSpells.hurricaneMelee(player));}return;}
         }
         if(!PaladinRestrictions.allow(player,true)){enforcePaladin(player);return;}
-        if (rank(player) == 0 || !player.isAlive() || player.isSpectator()) {
+        boolean grimoire=GrimoireItem.angelic(player);
+        int castingRank=grimoire?3:rank(player);
+        if (castingRank == 0 || !player.isAlive() || player.isSpectator()) {
             return;
         }
         var session = session(player);
@@ -289,14 +291,18 @@ public final class Angels {
                 session.nextInvoke = now + 10;
                 int code = sequence;
                 for (int i = 0; i < 3; i++, code /= 3) {
-                    if (code % 3 >= rank(player)) return;
+                    if (code % 3 >= castingRank) return;
                 }
-                int form = AngelForms.invocation(sequence, rank(player));
+                int form = AngelForms.invocation(sequence, castingRank);
+                if(grimoire && form>=0) {
+                    player.displayClientMessage(Component.translatable("weaverlib.grimoire.angel_forms_unavailable"),true);
+                    return;
+                }
                 if (form < 0) {
-                    int spell = AngelSpellRules.spell(sequence, rank(player));
+                    int spell = AngelSpellRules.spell(sequence, castingRank);
                     if (spell < 0) player.displayClientMessage(Component.translatable("weaverlib.angel.unwritten"), true);
                     else {
-                        if(DivineScroll.capture(player,sequence,spell)){sync(player);return;}
+                        if(!grimoire && DivineScroll.capture(player,sequence,spell)){sync(player);return;}
                         session.level=player.serverLevel();
                         if(DivineScroll.cast(player, session.spells, spell, now,action.action()==AngelAction.RECAST))data(player).putInt("LastInvocation",sequence+1);
                     }

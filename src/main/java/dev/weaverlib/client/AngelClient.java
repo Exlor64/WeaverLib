@@ -34,6 +34,7 @@ final class AngelClient {
 
     AngelClient(IEventBus bus) {
         bus.addListener(this::keys);
+        bus.addListener(this::registerGrimoireLayer);
         bus.addListener(DivineItemVisuals::setup);
         bus.addListener(this::layers);
         bus.addListener(this::renderers);
@@ -46,6 +47,10 @@ final class AngelClient {
         NeoForge.EVENT_BUS.addListener(ChainAttackVisual::render);
         NeoForge.EVENT_BUS.addListener(RetaliationVisual::render);
         AngelBurst.receiver(visuals::receive);
+    }
+
+    private void registerGrimoireLayer(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(GrimoireModel.LAYER_LOCATION,GrimoireModel::createBodyLayer);
     }
 
     private void renderers(EntityRenderersEvent.RegisterRenderers e) {
@@ -113,7 +118,7 @@ final class AngelClient {
             client.setScreen(new AngelWheel(this::held));
         }
         wheelHeld=held;
-        if(client.screen instanceof AngelWheel && (!ready || !held))client.setScreen(null);
+        if(client.screen instanceof AngelWheel wheel && (!ready || !held) && !wheel.toggleMode())client.setScreen(null);
         if (!ready) {
             if (client.getConnection() != null) {
                 if (dashing) send(AngelAction.STOP_DASH);
@@ -167,6 +172,8 @@ final class AngelClient {
         return binding.isDown();
     }
     private boolean held(){return held(Minecraft.getInstance());}
+
+    AngelWheel openGrimoireWheel(){return new AngelWheel(()->true,true,true);}
 
     private void hands(RenderHandEvent event) {
         var player = Minecraft.getInstance().player;

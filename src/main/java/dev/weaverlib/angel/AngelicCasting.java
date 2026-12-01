@@ -15,7 +15,7 @@ public final class AngelicCasting {
         SpellCast(ServerPlayer player, int spell) {
             this.player = player;
             this.spell = spell;
-            this.level = AngelSpellProgression.level(player, spell);
+            this.level = GrimoireItem.angelic(player)?1:AngelSpellProgression.level(player, spell);
         }
     }
     private static final ThreadLocal<SpellCast> CURRENT = new ThreadLocal<>();
@@ -33,6 +33,9 @@ public final class AngelicCasting {
     }
 
     public static boolean ready(ServerPlayer p) {
+        if(GrimoireItem.angelic(p))return p.isAlive() && !p.isSpectator()
+            && !PaladinRestrictions.blocked(p)
+            && !dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(p);
         return !dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(p)
             && (DivineScroll.active(p) ? p.isAlive() && !p.isSpectator()
                 : AngelicCastingRules.allowed(Angels.rank(p), p.isAlive(), p.isSpectator(), PaladinRestrictions.blocked(p)));
@@ -40,6 +43,7 @@ public final class AngelicCasting {
 
     public static double power(Player p) {
         double base = AngelicCastingRules.multiplier(Angels.transformed(p));
+        if(p instanceof ServerPlayer server && GrimoireItem.angelic(server))base=AngelicCastingRules.multiplier(false);
         if (p instanceof ServerPlayer server) {
             var stored = DivineScroll.current(server);
             if (stored != null) base = stored.power();
@@ -49,11 +53,18 @@ public final class AngelicCasting {
     }
 
     static double basePower(ServerPlayer player) {
+        if(GrimoireItem.angelic(player))return AngelicCastingRules.multiplier(false);
         var stored = DivineScroll.current(player);
         return stored == null ? AngelicCastingRules.multiplier(Angels.transformed(player)) : stored.power();
     }
 
+    static double availableGrace(ServerPlayer player){
+        if(GrimoireItem.angelic(player))return GrimoireItem.grace(GrimoireItem.heldStack(player));
+        return Angels.energy(player);
+    }
+
     static int rank(ServerPlayer p) {
+        if(GrimoireItem.angelic(p))return 3;
         var s = DivineScroll.current(p);
         return s == null ? Angels.rank(p) : s.rank();
     }
@@ -65,6 +76,8 @@ public final class AngelicCasting {
     static boolean canPay(ServerPlayer p, double base, double strength) {
         if (!ready(p)) return false;
         double reduced = discountedCost(p, base);
+        if(GrimoireItem.angelic(p))return GrimoireItem.canPayGrace(p,
+            AngelItems.cost(p,AngelicCastingRules.scaled(reduced,basePower(p))));
         return DivineScroll.active(p) ? DivineScroll.payment(p, reduced, false)
             : AngelFuel.pay(p, AngelicCastingRules.scaled(reduced, basePower(p)), false);
     }
@@ -76,7 +89,9 @@ public final class AngelicCasting {
     static boolean pay(ServerPlayer p, double base, double strength) {
         if (!ready(p)) return false;
         double reduced = discountedCost(p, base);
-        boolean paid = DivineScroll.active(p) ? DivineScroll.payment(p, reduced, true)
+        boolean paid = GrimoireItem.angelic(p)
+            ? GrimoireItem.payGrace(p,AngelItems.cost(p,AngelicCastingRules.scaled(reduced,basePower(p))),true)
+            : DivineScroll.active(p) ? DivineScroll.payment(p, reduced, true)
             : AngelFuel.pay(p, AngelicCastingRules.scaled(reduced, basePower(p)), true);
         if (paid) {
             DivineScroll.paid(p);
@@ -90,6 +105,8 @@ public final class AngelicCasting {
         if (!ready(p)) return false;
         int level = currentLevel(p, spell);
         double reduced = base * AngelSpellProgression.graceCostMultiplier(level);
+        if(GrimoireItem.angelic(p))return GrimoireItem.payGrace(p,
+            AngelItems.cost(p,AngelicCastingRules.scaled(reduced,basePower(p))),true);
         return DivineScroll.active(p) ? DivineScroll.payment(p, reduced, true)
             : AngelFuel.pay(p, AngelicCastingRules.scaled(reduced, basePower(p)), true);
     }
@@ -100,6 +117,7 @@ public final class AngelicCasting {
     }
 
     static int currentLevel(ServerPlayer player, int spell) {
+        if(GrimoireItem.angelic(player))return 1;
         SpellCast cast = current(player);
         return cast != null && cast.spell == spell ? cast.level : AngelSpellProgression.level(player, spell);
     }
@@ -118,6 +136,7 @@ public final class AngelicCasting {
     }
 
     private static void awardCast(ServerPlayer player) {
+        if(GrimoireItem.angelic(player))return;
         SpellCast cast = current(player);
         if (cast != null && !cast.progressed) {
             cast.progressed = true;

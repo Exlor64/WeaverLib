@@ -25,6 +25,7 @@ import org.lwjgl.glfw.GLFW;
 
 @Mod(value = WeaverLib.ID, dist = Dist.CLIENT)
 public final class WeaverClient {
+    private static WeaverClient INSTANCE;
     private final KeyMapping scribing =
         new KeyMapping("key.weaverlib.canvas", InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_K, "key.categories.weaverlib");
@@ -34,10 +35,12 @@ public final class WeaverClient {
             GLFW.GLFW_KEY_J, "key.categories.weaverlib");
 
     private RuneCanvas canvas;
+    private final AngelClient angelClient;
 
     public WeaverClient(IEventBus modBus) {
+        INSTANCE=this;
         modBus.addListener(this::registerKeys);
-        new AngelClient(modBus);
+        angelClient=new AngelClient(modBus);
         new EssentiaFormClient(modBus);
         if (WeaverLib.hasGoety()) {
             SoulVision vision = new SoulVision();
@@ -49,6 +52,25 @@ public final class WeaverClient {
         NeoForge.EVENT_BUS.addListener(this::useInscription);
         NeoForge.EVENT_BUS.addListener(this::onLogout);
         NeoForge.EVENT_BUS.addListener(this::channelHud);
+    }
+
+    /** Opens the persistent casting screen selected by an unchained Grimoire. */
+    public static void openGrimoire(String mode) {
+        var client=Minecraft.getInstance();
+        var self=INSTANCE;
+        if(self==null || client.player==null || client.level==null || client.screen!=null)return;
+        if(dev.weaverlib.angel.GrimoireItem.WEAVING.equals(mode)
+                && dev.weaverlib.angel.GrimoireItem.weaving(client.player)
+                && WarpUnlock.canOpenCanvas(client.player)) {
+            self.prepareCanvas(client);
+            self.canvas.setAllRunes(WarpUnlock.hasAllRunes(client.player));
+            self.canvas.syncResearchRunes(ResearchRunes.learned(client.player));
+            self.canvas.setCanvasKey(self.scribing.getKey());
+            client.setScreen(self.canvas);
+        } else if(dev.weaverlib.angel.GrimoireItem.ANGELIC.equals(mode)
+                && dev.weaverlib.angel.GrimoireItem.angelic(client.player)) {
+            client.setScreen(self.angelClient.openGrimoireWheel());
+        }
     }
 
     private void channelHud(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {

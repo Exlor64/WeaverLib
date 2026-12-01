@@ -264,5 +264,16 @@
   "weaverlib.essentia.active": "Active",
   "weaverlib.essentia.inactive": "Dormant",
   "weaverlib.component_warp_unlock_required": "Reach %s Normal Warp once to unlock this component. Current Normal Warp: %s.",
-  "weaverlib.component_warp_unlocked": "Unlocked %s. You can cast it regardless of your current Normal Warp."
+  "weaverlib.component_warp_unlocked": "Unlocked %s. You can cast it regardless of your current Normal Warp.",
+  "item.weaverlib.grimoire": "The Grimoire",
+  "weaverlib.grimoire.chained": "The chains hold the book shut.",
+  "weaverlib.grimoire.chained_hint": "It must be unchained through arcane infusion.",
+  "weaverlib.grimoire.mode_hint": "Shift right-click to change its mode.",
+  "weaverlib.grimoire.mode.weaving": "Mode: Warp Weaving",
+  "weaverlib.grimoire.mode.angelic": "Mode: Angelic Magic",
+  "weaverlib.grimoire.angel_forms_unavailable": "The Grimoire can channel angelic spells, but it cannot grant an angel form.",
+  "weaverlib.grimoire.grace": "Grace: %s / %s",
+  "weaverlib.grimoire.vis": "Vis: %s / %s",
+  "weaverlib.grimoire.insufficient_grace": "The Grimoire needs %s Grace but holds %s.",
+  "weaverlib.grimoire.insufficient_vis": "The Grimoire needs %s Vis but holds %s."
 }

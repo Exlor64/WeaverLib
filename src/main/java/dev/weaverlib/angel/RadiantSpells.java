@@ -128,7 +128,8 @@ public final class RadiantSpells {
     }
     private static void boon(ServerPlayer p) {
         var recorded=DivineScroll.current(p);
-        double reserve=recorded==null?Angels.energy(p):recorded.reserve();boolean transformed=recorded==null?Angels.transformed(p):recorded.power()>=1;
+        double reserve=recorded==null?AngelicCasting.availableGrace(p):recorded.reserve();
+        boolean transformed=recorded==null?(!GrimoireItem.angelic(p)&&Angels.transformed(p)):recorded.power()>=1;
         double graceCostMultiplier=AngelicCasting.graceCostMultiplier(p,AngelSpellRules.BOON);
         double cost=AngelicCastingRules.boonCost(reserve,transformed,graceCostMultiplier);
         if(cost<0){p.displayClientMessage(net.minecraft.network.chat.Component.translatable("weaverlib.angel.boon_insufficient",
@@ -154,7 +155,11 @@ public final class RadiantSpells {
         }
         // Boon uses personal Grace when cast directly; a scroll has prepaid its sacrifice.
         cost=AngelItems.cost(p,cost);
-        if(recorded==null){if(!AngelicCasting.ready(p) || Angels.energy(p)<cost)return;Angels.setEnergy(p,Angels.energy(p)-cost);DivineScroll.paid(p);}
+        if(recorded==null){
+            if(!AngelicCasting.ready(p))return;
+            if(GrimoireItem.angelic(p)){if(!GrimoireItem.payGrace(p,cost,true))return;}
+            else {if(Angels.energy(p)<cost)return;Angels.setEnergy(p,Angels.energy(p)-cost);DivineScroll.paid(p);}
+        }
         else {if(!DivineScroll.payment(p,recorded.budget(),true))return;cost=0;}
         AngelicCasting.successfulUse(p);
         for(var effect:effects)target.addEffect(effect,p);
