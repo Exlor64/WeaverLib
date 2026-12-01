@@ -106,6 +106,11 @@ final class PyraBeamVisual {
 
     static void sphere(VertexConsumer buffer,PoseStack.Pose pose,Vec3 center,double radius,
             double time,int role,double alpha) {
+        sphere(buffer,pose,center,radius,time,role,alpha,false);
+    }
+
+    static void sphere(VertexConsumer buffer,PoseStack.Pose pose,Vec3 center,double radius,
+            double time,int role,double alpha,boolean tome) {
         if (alpha<.001 || radius<.001) return;
         for (int latitude=0;latitude<12;latitude++) {
             double a=latitude/12.0,b=(latitude+1)/12.0;
@@ -114,7 +119,7 @@ final class PyraBeamVisual {
                 PyraFire.quad(buffer,pose,role,
                     globe(center,radius,u,a,time),globe(center,radius,v,a,time),
                     globe(center,radius,v,b,time),globe(center,radius,u,b,time),
-                    u,1-a,v,1-b,alpha,alpha);
+                    u,1-a,v,1-b,alpha,alpha,tome);
             }
         }
     }
