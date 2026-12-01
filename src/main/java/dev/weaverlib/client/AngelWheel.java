@@ -104,22 +104,17 @@ final class AngelWheel extends Screen {
             if (spell >= 0) {
                 boolean recording=dev.weaverlib.angel.DivineScroll.blankHeld(minecraft.player);
                 int spellLevel=dev.weaverlib.angel.AngelSpellProgression.level(minecraft.player,spell);
+                var spellName=Component.translatable(AngelSpellRules.key(spell));
+                if(spellLevel==dev.weaverlib.angel.AngelSpellProgression.MAX_LEVEL)
+                    spellName=spellName.withStyle(net.minecraft.ChatFormatting.GOLD);
                 double base=recording && spell==AngelSpellRules.BOON?Angels.view(minecraft.player).energy()/100.0:AngelSpellRules.cost(spell);
                 double cost=base*dev.weaverlib.angel.AngelicCasting.power(minecraft.player)
                     *(recording?1.5:dev.weaverlib.angel.AngelSpellProgression.graceCostMultiplier(spellLevel));
                 var preview = Component.translatable(recording?"weaverlib.angel.scroll_preview":spell == AngelSpellRules.BOON ? Angels.view(minecraft.player).active()?"weaverlib.angel.spell_preview_all":"weaverlib.angel.spell_preview_sacrifice" : spell == AngelSpellRules.FORGE ? "weaverlib.angel.spell_preview_item" : "weaverlib.angel.spell_preview",
-                    Component.translatable(AngelSpellRules.key(spell)),String.format(java.util.Locale.ROOT,"%.2f",dev.weaverlib.angel.AngelItems.cost(minecraft.player,cost)));
+                    spellName,String.format(java.util.Locale.ROOT,"%.2f",dev.weaverlib.angel.AngelItems.cost(minecraft.player,cost)));
                 graphics.drawCenteredString(font, preview, cx, cy + 118, 0xFFFFE2A0);
                 if(!Angels.view(minecraft.player).active())graphics.drawCenteredString(font,
                     Component.translatable("weaverlib.angel.human_spell_hint"),cx,cy+131,0xFFBDAF91);
-                var progress = spellLevel == dev.weaverlib.angel.AngelSpellProgression.MAX_LEVEL
-                    ? Component.translatable("weaverlib.angel.spell_mastered")
-                    : Component.translatable("weaverlib.angel.spell_progress",spellLevel,
-                        Math.round(dev.weaverlib.angel.AngelSpellProgression.strength(spellLevel)*100),
-                        dev.weaverlib.angel.AngelSpellProgression.progressWithinLevel(
-                            dev.weaverlib.angel.AngelSpellProgression.points(minecraft.player,spell)),
-                        dev.weaverlib.angel.AngelSpellProgression.pointsForNextLevel(spellLevel));
-                graphics.drawCenteredString(font,progress,cx,cy+144,0xFFFFD66F);
             }
         }
         for (int i = 0; i < 3; i++) {

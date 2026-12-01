@@ -12,4 +12,4 @@ Each of the 24 angel spells tracks mastery separately for each player. A success
 
 The successive level thresholds are 10, 30, 60, and 100 total points. This makes each later level take longer to reach. At a 50% point chance, a spell takes about 200 successful casts on average to master. The exact number varies randomly.
 
-When selecting a spell in the angel wheel, its level, current strength percentage, and progress toward the next level are shown. Mastery sends a gold chat message in the form “Ability Name Mastered!” Progress is saved per player and survives death.
+When hovering the final rune in the angel wheel, a mastered spell's name is bright gold. No level or point total is shown. Mastery also sends a gold chat message in the form “Ability Name Mastered!” Progress is saved per player and survives death.
