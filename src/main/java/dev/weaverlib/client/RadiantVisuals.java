@@ -17,36 +17,36 @@ final class RadiantVisuals {
             case CelestialEntity.REFLECT, CelestialEntity.ARMOR -> {
                 var target=e.target();double width=target==null?.65:target.getBbWidth()*.5+.22,height=target==null?1.1:target.getBbHeight()*.5+.2;
                 Vec3 center=new Vec3(0,target==null?1:target.getBbHeight()*.5,0);
-                globe(out,pose,center,new Vec3(width,height,width),e.role()==CelestialEntity.REFLECT?0xFFF3CA:0xF7C94B,alpha*.15,time);
+                globe(out,pose,center,new Vec3(width,height,width),e.role()==CelestialEntity.REFLECT?AngelPalette.color(0xFFF3CA,e.tomeTheme()):AngelPalette.color(0xF7C94B,e.tomeTheme()),alpha*.15,time);
                 for(int i=0;i<6;i++) {
                     double a=i*Math.TAU/6+time*.008;
                     Vec3 right=new Vec3(Math.cos(a)*width,0,Math.sin(a)*width),up=new Vec3(0,height,0);
-                    ring(out,pose,center,right,up,.016,0xFFE7A5,alpha*(.4+.2*Math.sin(time*.13+i)));
+                    ring(out,pose,center,right,up,.016,AngelPalette.color(0xFFE7A5,e.tomeTheme()),alpha*(.4+.2*Math.sin(time*.13+i)));
                 }
                 for(int i=0;i<12;i++) {
                     double a=i*Math.TAU/12+time*.025,y=Math.sin(time*.06+i*1.8)*height*.75;
                     Vec3 p=center.add(Math.cos(a)*width,y,Math.sin(a)*width),side=new Vec3(.035,0,0),up=new Vec3(0,.07,0);
-                    AngelMesh.quad(out,pose,0xFFFBE0,0,(float)alpha,0,(float)alpha,p.add(up),p.add(side),p.subtract(up),p.subtract(side));
+                    AngelMesh.quad(out,pose,AngelPalette.color(0xFFFBE0,e.tomeTheme()),0,(float)alpha,0,(float)alpha,p.add(up),p.add(side),p.subtract(up),p.subtract(side));
                 }
             }
             case CelestialEntity.VIS_SINK -> {
                 Vec3 center=Vec3.ZERO;
-                globe(out,pose,center,new Vec3(.7,.7,.7),0x07050C,alpha*.96,time);
+                globe(out,pose,center,new Vec3(.7,.7,.7),AngelPalette.color(0x07050C,e.tomeTheme()),alpha*.96,time);
                 for(int i=0;i<3;i++) {
                     double a=time*.025+i*Math.TAU/3;
-                    ring(out,pose,center,new Vec3(Math.cos(a)*.83,0,Math.sin(a)*.83),new Vec3(0,.83,0),.022,0xE7BC56,alpha);
+                    ring(out,pose,center,new Vec3(Math.cos(a)*.83,0,Math.sin(a)*.83),new Vec3(0,.83,0),.022,AngelPalette.color(0xE7BC56,e.tomeTheme()),alpha);
                 }
                 for(int i=0;i<16;i++) {
                     double a=i*Math.TAU/16+time*.006,t=(time*.035+i*.21)%1,r=.9+3*t;
                     Vec3 p=new Vec3(Math.cos(a)*r,Math.sin(i*1.7)*t,Math.sin(a)*r);
-                    line(out,pose,p,p.add(Math.cos(a)*.22,0,Math.sin(a)*.22),.012,0xFFE2A0,alpha*(1-t)*.65);
+                    line(out,pose,p,p.add(Math.cos(a)*.22,0,Math.sin(a)*.22),.012,AngelPalette.color(0xFFE2A0,e.tomeTheme()),alpha*(1-t)*.65);
                 }
             }
             case CelestialEntity.LIGHT -> {
                 double pulse=1+.06*Math.sin(time*.12);
-                globe(out,pose,Vec3.ZERO,new Vec3(.12,.12,.12).scale(pulse),0xFFFFEC,alpha,time);
-                globe(out,pose,Vec3.ZERO,new Vec3(.25,.25,.25).scale(pulse),0xFFE5A0,alpha*.18,time);
-                ring(out,pose,Vec3.ZERO,new Vec3(.19,0,0),new Vec3(0,.19,0),.008,0xFFF3BE,alpha*.7);
+                globe(out,pose,Vec3.ZERO,new Vec3(.12,.12,.12).scale(pulse),AngelPalette.color(0xFFFFEC,e.tomeTheme()),alpha,time);
+                globe(out,pose,Vec3.ZERO,new Vec3(.25,.25,.25).scale(pulse),AngelPalette.color(0xFFE5A0,e.tomeTheme()),alpha*.18,time);
+                ring(out,pose,Vec3.ZERO,new Vec3(.19,0,0),new Vec3(0,.19,0),.008,AngelPalette.color(0xFFF3BE,e.tomeTheme()),alpha*.7);
             }
             case CelestialEntity.BARRICADE -> {
                 stack.pushPose();stack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-e.getYRot()));pose=stack.last();
@@ -62,8 +62,8 @@ final class RadiantVisuals {
                         double z=face*(.16+.035*Math.sin(i*.8+time*.06));
                         Vec3 a=new Vec3(x-width,.015,z),b=new Vec3(x+width,.015,z);
                         Vec3 c=new Vec3(x+sway+width*.1,height,z),d=new Vec3(x+sway-width*.1,height,z);
-                        PyraFire.plumeQuad(fire,pose,PyraFire.GILDED_WING,u,a,b,c,d,0,1,alpha*.9*edge,0);
-                        PyraFire.plumeQuad(fire,pose,PyraFire.CORE,u,a,b,c.scale(.72).add(x*.28,0,0),d.scale(.72).add(x*.28,0,0),0,1,alpha*.44*edge,0);
+                        PyraFire.plumeQuad(fire,pose,PyraFire.GILDED_WING,u,a,b,c,d,0,1,alpha*.9*edge,0,e.tomeTheme());
+                        PyraFire.plumeQuad(fire,pose,PyraFire.CORE,u,a,b,c.scale(.72).add(x*.28,0,0),d.scale(.72).add(x*.28,0,0),0,1,alpha*.44*edge,0,e.tomeTheme());
                     }
                 }
                 stack.popPose();
@@ -71,12 +71,12 @@ final class RadiantVisuals {
             case CelestialEntity.SOLAR_GATE -> {
                 Vec3 forward=e.getLookAngle(),right=forward.cross(new Vec3(0,1,0));
                 if(right.lengthSqr()<.001)right=new Vec3(1,0,0);right=right.normalize();Vec3 up=right.cross(forward).normalize();
-                ring(out,pose,Vec3.ZERO,right.scale(.82),up.scale(.82),.07,0xFFF3C2,alpha);
-                ring(out,pose,Vec3.ZERO,right.scale(1),up.scale(1),.018,0xFFD67C,alpha*.8);
+                ring(out,pose,Vec3.ZERO,right.scale(.82),up.scale(.82),.07,AngelPalette.color(0xFFF3C2,e.tomeTheme()),alpha);
+                ring(out,pose,Vec3.ZERO,right.scale(1),up.scale(1),.018,AngelPalette.color(0xFFD67C,e.tomeTheme()),alpha*.8);
                 // The tracked length comes from the same obstruction ray used for server damage.
                 var fire=buffers.getBuffer(PyraFire.layer());
-                CelestialVisuals.fireTube(fire,pose,Vec3.ZERO,forward.scale(e.size()),.65,time,alpha*.85);
-                PyraBeamVisual.sphere(fire,pose,Vec3.ZERO,.64,time,PyraFire.CORE,alpha*.7);
+                CelestialVisuals.fireTube(fire,pose,Vec3.ZERO,forward.scale(e.size()),.65,time,alpha*.85,e.tomeTheme());
+                PyraBeamVisual.sphere(fire,pose,Vec3.ZERO,.64,time,PyraFire.CORE,alpha*.7,e.tomeTheme());
             }
             default -> {}
         }
