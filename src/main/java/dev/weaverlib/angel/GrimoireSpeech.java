@@ -76,7 +76,7 @@ final class GrimoireSpeech {
     }
 
     static Component asGrimoireMessage(String message){
-        return Component.literal("The Grimoire: ").withStyle(ChatFormatting.DARK_PURPLE,ChatFormatting.ITALIC)
+        return Component.literal("Grimoire: ").withStyle(ChatFormatting.DARK_PURPLE,ChatFormatting.ITALIC)
             .append(Component.literal(message).withStyle(ChatFormatting.ITALIC));
     }
 
