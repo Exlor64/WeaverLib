@@ -131,6 +131,8 @@ public final class Angels {
 
     public static void register(IEventBus bus, net.neoforged.fml.ModContainer container) {
         AngelFuel.register(container);
+        AngelHudConfig.register(container);
+        GrimoireSpeech.register(container);
         ATTACHMENTS.register(bus);
         AngelSpellProgression.register(bus);
         AngelItems.register(bus);

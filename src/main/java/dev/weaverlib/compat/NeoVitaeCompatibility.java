@@ -4,11 +4,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import com.mojang.logging.LogUtils;
 
@@ -36,6 +40,7 @@ public final class NeoVitaeCompatibility {
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener(NeoVitaeCompatibility::copyOnClone);
+        NeoForge.EVENT_BUS.addListener(NeoVitaeCompatibility::registerCommands);
         if (!ModList.get().isLoaded(MOD_ID)) {
             return;
         }
@@ -74,6 +79,17 @@ public final class NeoVitaeCompatibility {
         int vitaeLimit = Math.max(0, PENALTY_BASE_COMPLEXITY
             - COMPLEXITY_PER_ITEM * equippedItems - animaPenalty);
         return Math.min(ordinaryLimit, vitaeLimit);
+    }
+
+    public static int activeAnimaPenalty(ServerPlayer player) {
+        return ModList.get().isLoaded(MOD_ID) ? currentAnimaPenalty(player) : 0;
+    }
+
+    public static long animaPenaltyTicksRemaining(ServerPlayer player) {
+        if (!ModList.get().isLoaded(MOD_ID) || activeAnimaPenalty(player) == 0) return 0;
+        var server=player.getServer();
+        if(server==null)return 0;
+        return Math.max(0,player.getPersistentData().getLong(ANIMA_EXPIRY)-server.overworld().getGameTime());
     }
 
     private static void onPostSyphon(Event event) {
@@ -154,5 +170,39 @@ public final class NeoVitaeCompatibility {
 
     private static boolean isNeoVitae(ItemStack stack) {
         return !stack.isEmpty() && MOD_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
+    }
+
+    private static void registerCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("weavercomplexity")
+            .executes(context -> reportComplexity(context.getSource(), context.getSource().getPlayerOrException()))
+            .then(Commands.argument("player", EntityArgument.player())
+                .requires(source -> source.hasPermission(2))
+                .executes(context -> reportComplexity(context.getSource(), EntityArgument.getPlayer(context, "player")))));
+    }
+
+    private static int reportComplexity(net.minecraft.commands.CommandSourceStack source, ServerPlayer player) {
+        int woven=dev.weaverlib.WeaverLib.effectiveComplexityLimit(player,false);
+        int inscribed=dev.weaverlib.WeaverLib.effectiveComplexityLimit(player,true);
+        int animaPenalty=activeAnimaPenalty(player);
+        long remaining=animaPenaltyTicksRemaining(player);
+        String wovenText=complexityText(woven);
+        String inscribedText=complexityText(inscribed);
+        Component report=Component.literal(player.getName().getString()+" complexity limits: woven "
+            +wovenText+", inscribed "+inscribedText+".");
+        if(animaPenalty>0){
+            long seconds=(remaining+19)/20;
+            long minutes=seconds/60;
+            long remainder=seconds%60;
+            report.append(Component.literal(" Anima penalty: -"+animaPenalty+" complexity; expires in "
+                +minutes+"m "+remainder+"s."));
+        }else{
+            report.append(Component.literal(" No Anima complexity penalty is active."));
+        }
+        source.sendSuccess(()->report,false);
+        return 1;
+    }
+
+    private static String complexityText(int value) {
+        return value==Integer.MAX_VALUE?"unlimited":Integer.toString(value);
     }
 }

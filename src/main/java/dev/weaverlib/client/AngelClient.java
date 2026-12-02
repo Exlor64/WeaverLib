@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.weaverlib.angel.AngelAction;
 import dev.weaverlib.angel.AngelBurst;
 import dev.weaverlib.angel.AngelEnergy;
+import dev.weaverlib.angel.AngelHudConfig;
 import dev.weaverlib.angel.PyraCharge;
 import dev.weaverlib.angel.Angels;
 import net.minecraft.client.KeyMapping;
@@ -259,21 +260,42 @@ final class AngelClient {
         var text = Component.translatable("weaverlib.angel.hud." + mode,
             String.format(java.util.Locale.ROOT, "%.1f", view.energy() / 100.0), capacity);
         int width = Math.max(90, client.font.width(text));
-        int x = graphics.guiWidth() - width - 9;
-        graphics.fill(x - 4, 5, x + width + 4, 24, 0xAC21170E);
-        graphics.drawString(client.font, text, x, 8, 0xFFFFE4A5);
-        graphics.fill(x, 19, x + width, 21, 0xFF645C55);
-        graphics.fill(x, 19, x + width * view.energy() / (capacity * 100), 21, 0xFFFFCF71);
         var charge = Angels.charge(client.player);
-        if (Angels.inferno(client.player) && charge.active()) {
-            var label = Component.translatable("weaverlib.angel.pyra_charge",
+        boolean showCharge = Angels.inferno(client.player) && charge.active();
+        int chargeWidth = 0;
+        Component chargeLabel = null;
+        if (showCharge) {
+            chargeLabel = Component.translatable("weaverlib.angel.pyra_charge",
                 String.format(java.util.Locale.ROOT, "%.1f", charge.energy()));
-            int chargeWidth = Math.max(width, client.font.width(label));
-            int cx = graphics.guiWidth() - chargeWidth - 9;
-            graphics.fill(cx - 4, 26, cx + chargeWidth + 4, 46, 0xC4310C0C);
-            graphics.drawString(client.font,label,cx,29,0xFFFFAA65);
-            graphics.fill(cx,41,cx + chargeWidth,43,0xFF5D2323);
-            graphics.fill(cx,41,cx + (int)(chargeWidth * (1 - 1 / (1 + charge.energy() / 100))),43,0xFFF86024);
+            chargeWidth = Math.max(width, client.font.width(chargeLabel));
         }
+        float scale = AngelHudConfig.SCALE.get().floatValue();
+        int contentWidth = Math.max(width, chargeWidth);
+        int maxX = Math.max(4, graphics.guiWidth() - (int)Math.ceil(contentWidth * scale) - 4);
+        int configuredX = AngelHudConfig.X.get();
+        int x = configuredX == -1
+            ? graphics.guiWidth() - (int)Math.ceil(width * scale) - 9
+            : Math.clamp(configuredX, 4, maxX);
+        int contentHeight = showCharge ? 41 : 19;
+        int maxY = Math.max(0, graphics.guiHeight() - (int)Math.ceil(contentHeight * scale) - 3);
+        int y = Math.clamp(AngelHudConfig.Y.get(), 0, maxY);
+
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(x, y, 0);
+        pose.scale(scale, scale, 1.0F);
+        graphics.fill(-4, 0, width + 4, 19, 0xAC21170E);
+        graphics.drawString(client.font, text, 0, 3, 0xFFFFE4A5);
+        graphics.fill(0, 14, width, 16, 0xFF645C55);
+        graphics.fill(0, 14, width * view.energy() / (capacity * 100), 16, 0xFFFFCF71);
+        if (Angels.inferno(client.player) && charge.active()) {
+            int chargeX = configuredX == -1 ? width - chargeWidth : 0;
+            graphics.fill(chargeX - 4, 21, chargeX + chargeWidth + 4, 41, 0xC4310C0C);
+            graphics.drawString(client.font, chargeLabel, chargeX, 24, 0xFFFFAA65);
+            graphics.fill(chargeX, 36, chargeX + chargeWidth, 38, 0xFF5D2323);
+            graphics.fill(chargeX, 36,
+                chargeX + (int)(chargeWidth * (1 - 1 / (1 + charge.energy() / 100))), 38, 0xFFF86024);
+        }
+        pose.popPose();
     }
 }

@@ -35,7 +35,7 @@ public final class AngelItems {
     public static final DeferredHolder<Item,Item> AMULET=ITEMS.register("sunstone_amulet",()->new Jewelry(true));
     private static final String STORED="weaverlib_amulet_grace", CAPACITY="weaverlib_amulet_capacity";
     private AngelItems() {}
-    static void register(IEventBus bus){BLOCKS.register(bus);BLOCK_ENTITIES.register(bus);ITEMS.register(bus);bus.addListener(AngelItems::creative);DivineScroll.register();GrimoireItem.register();GrimoireSpeech.register();}
+    static void register(IEventBus bus){BLOCKS.register(bus);BLOCK_ENTITIES.register(bus);ITEMS.register(bus);bus.addListener(AngelItems::creative);DivineScroll.register();GrimoireItem.register();}
     private static void creative(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e){
         if(e.getTabKey()==net.minecraft.world.item.CreativeModeTabs.INGREDIENTS){e.accept(UNCHARGED.get());e.accept(SUNSTONE.get());}
         if(e.getTabKey()==net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES){e.accept(SCROLL.get());e.accept(HALO.get());e.accept(AMULET.get());e.accept(GRIMOIRE.get());}

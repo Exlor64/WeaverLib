@@ -79,7 +79,16 @@ public final class GrimoireItem extends Item {
         BookLocation location=findBook(bearer);
         if(location==null)return;
         ItemStack book=location.cursor()?bearer.containerMenu.getCarried():location.inventory().get(location.slot());
+        if(transferToRandomPlayer(bearer,location)!=null)return;
 
+        // Retain the only copy for respawn recovery if no online player has room.
+        Tag serialized=book.saveOptional(bearer.registryAccess());
+        if(serialized instanceof CompoundTag saved)bearer.getPersistentData().put(DEATH_ESCROW,saved.copy());
+        clearBearerBook(bearer,location);
+    }
+
+    private static ServerPlayer transferToRandomPlayer(ServerPlayer bearer,BookLocation location){
+        ItemStack book=location.cursor()?bearer.containerMenu.getCarried():location.inventory().get(location.slot());
         List<ServerPlayer> candidates=new ArrayList<>(bearer.server.getPlayerList().getPlayers());
         candidates.removeIf(player->player==bearer || !player.isAlive() || player.isSpectator() || findBook(player)!=null);
         Collections.shuffle(candidates);
@@ -90,13 +99,9 @@ public final class GrimoireItem extends Item {
             recipient.getInventory().setChanged();
             recipient.containerMenu.broadcastChanges();
             clearBearerBook(bearer,location);
-            return;
+            return recipient;
         }
-
-        // Retain the only copy for respawn recovery if no online player has room.
-        Tag serialized=book.saveOptional(bearer.registryAccess());
-        if(serialized instanceof CompoundTag saved)bearer.getPersistentData().put(DEATH_ESCROW,saved.copy());
-        clearBearerBook(bearer,location);
+        return null;
     }
 
     private static BookLocation findBook(ServerPlayer player){
@@ -178,6 +183,17 @@ public final class GrimoireItem extends Item {
 
     public static boolean holding(Player player) {
         return !held(player).isEmpty();
+    }
+
+    /** True when a player carries the Grimoire in their inventory or menu cursor. */
+    public static boolean hasGrimoire(ServerPlayer player) {
+        return findBook(player)!=null;
+    }
+
+    /** Transfers the carried Grimoire to a random eligible online player. */
+    public static ServerPlayer transferToRandomPlayer(ServerPlayer bearer) {
+        BookLocation location=findBook(bearer);
+        return location==null?null:transferToRandomPlayer(bearer,location);
     }
 
     public static double grace(ItemStack stack){

@@ -442,11 +442,15 @@ public final class WeaverLib {
     }
 
     private static FocusTier focusLimits(ServerPlayer player, boolean inscribed) {
-        int compatibilityLimit=NeoVitaeCompatibility.maximumComplexity(player, inscribed);
-        if(!inscribed && dev.weaverlib.angel.GrimoireItem.weaving(player))compatibilityLimit=Math.min(75,compatibilityLimit);
-        int maximumComplexity=AccessRules.maximumComplexity(PaladinRestrictions.blocked(player),compatibilityLimit);
-        return new FocusTier(maximumComplexity,
+        return new FocusTier(effectiveComplexityLimit(player,inscribed),
             MAX_SPELL_DEPTH, MAX_SPELL_BRANCHES, MAX_SPELL_REPEATS);
+    }
+
+    /** Returns the same live limit used to analyze a woven or inscribed spell. */
+    public static int effectiveComplexityLimit(ServerPlayer player, boolean inscribed) {
+        int compatibilityLimit=NeoVitaeCompatibility.maximumComplexity(player,inscribed);
+        if(!inscribed && dev.weaverlib.angel.GrimoireItem.weaving(player))compatibilityLimit=Math.min(75,compatibilityLimit);
+        return AccessRules.maximumComplexity(PaladinRestrictions.blocked(player),compatibilityLimit);
     }
 
     private static SpellSummary analyze(ServerPlayer player, Spell spell, boolean inscribed, FocusTier limits) {
