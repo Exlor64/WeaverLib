@@ -5,9 +5,13 @@ import com.leclowndu93150.thaumaturge.api.items.ChargeDisplay;
 import com.leclowndu93150.thaumaturge.api.items.ChargeProfile;
 import com.leclowndu93150.thaumaturge.api.items.RechargeAccess;
 import com.leclowndu93150.thaumaturge.registry.TTDataComponents;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -23,7 +27,10 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.bus.api.EventPriority;
 
 /** The chained sentient book that mediates access to Weaver and angel spell systems. */
 public final class GrimoireItem extends Item {
@@ -31,11 +38,13 @@ public final class GrimoireItem extends Item {
     private static final String UNCHAINED = "Unchained";
     private static final String MODE = "Mode";
     private static final String GRACE = "Grace";
+    private static final String DEATH_ESCROW = "weaverlib_grimoire_death_escrow";
     public static final double GRACE_CAPACITY=750;
     public static final int VIS_CAPACITY=300;
     private static final ChargeProfile VIS_PROFILE=new ChargeProfile(VIS_CAPACITY,ChargeDisplay.NEVER);
     public static final String WEAVING = "weaving";
     public static final String ANGELIC = "angelic";
+    private record BookLocation(List<ItemStack> inventory,int slot,boolean cursor) {}
 
     public GrimoireItem(Properties properties) {
         super(properties.stacksTo(1)
@@ -45,6 +54,95 @@ public final class GrimoireItem extends Item {
 
     public static void register(){
         NeoForge.EVENT_BUS.addListener(GrimoireItem::playerTick);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,GrimoireItem::playerDeath);
+        NeoForge.EVENT_BUS.addListener(GrimoireItem::playerClone);
+    }
+
+    public static boolean isGrimoire(ItemStack stack){
+        return !stack.isEmpty() && stack.is(AngelItems.GRIMOIRE.get());
+    }
+
+    @Override
+    public boolean onDroppedByPlayer(ItemStack stack,Player player){
+        return false;
+    }
+
+    @Override
+    @Deprecated
+    public boolean canFitInsideContainerItems(){
+        return false;
+    }
+
+    /** The sentient Grimoire leaves a dying bearer and chooses a new player with room. */
+    private static void playerDeath(LivingDeathEvent event){
+        if(event.isCanceled() || !(event.getEntity() instanceof ServerPlayer bearer))return;
+        BookLocation location=findBook(bearer);
+        if(location==null)return;
+        ItemStack book=location.cursor()?bearer.containerMenu.getCarried():location.inventory().get(location.slot());
+
+        List<ServerPlayer> candidates=new ArrayList<>(bearer.server.getPlayerList().getPlayers());
+        candidates.removeIf(player->player==bearer || !player.isAlive() || player.isSpectator() || findBook(player)!=null);
+        Collections.shuffle(candidates);
+        for(ServerPlayer recipient:candidates){
+            ItemStack offered=book.copy();
+            recipient.getInventory().add(offered);
+            if(!offered.isEmpty())continue;
+            recipient.getInventory().setChanged();
+            recipient.containerMenu.broadcastChanges();
+            clearBearerBook(bearer,location);
+            return;
+        }
+
+        // Retain the only copy for respawn recovery if no online player has room.
+        Tag serialized=book.saveOptional(bearer.registryAccess());
+        if(serialized instanceof CompoundTag saved)bearer.getPersistentData().put(DEATH_ESCROW,saved.copy());
+        clearBearerBook(bearer,location);
+    }
+
+    private static BookLocation findBook(ServerPlayer player){
+        for(List<ItemStack> slots:List.of(player.getInventory().items,player.getInventory().armor,
+                player.getInventory().offhand)){
+            for(int i=0;i<slots.size();i++)if(isGrimoire(slots.get(i)))return new BookLocation(slots,i,false);
+        }
+        return isGrimoire(player.containerMenu.getCarried())
+            ?new BookLocation(List.of(),-1,true):null;
+    }
+
+    private static void clearBearerBook(ServerPlayer bearer,BookLocation location){
+        if(location.cursor())bearer.containerMenu.setCarried(ItemStack.EMPTY);
+        else location.inventory().set(location.slot(),ItemStack.EMPTY);
+        bearer.getInventory().setChanged();
+    }
+
+    private static void playerClone(PlayerEvent.Clone event){
+        if(!event.isWasDeath() || !(event.getOriginal() instanceof ServerPlayer original)
+                || !(event.getEntity() instanceof ServerPlayer replacement))return;
+        CompoundTag saved=original.getPersistentData();
+        if(saved.contains(DEATH_ESCROW,CompoundTag.TAG_COMPOUND)){
+            replacement.getPersistentData().put(DEATH_ESCROW,saved.getCompound(DEATH_ESCROW).copy());
+            saved.remove(DEATH_ESCROW);
+        }
+    }
+
+    private static void recoverDeathEscrow(ServerPlayer player){
+        CompoundTag saved=player.getPersistentData();
+        if(!saved.contains(DEATH_ESCROW,CompoundTag.TAG_COMPOUND))return;
+        if(findBook(player)!=null){
+            saved.remove(DEATH_ESCROW);
+            return;
+        }
+        ItemStack escrow=ItemStack.parseOptional(player.registryAccess(),saved.getCompound(DEATH_ESCROW));
+        if(escrow.isEmpty()){
+            saved.remove(DEATH_ESCROW);
+            return;
+        }
+        ItemStack offered=escrow.copy();
+        player.getInventory().add(offered);
+        if(offered.isEmpty()){
+            saved.remove(DEATH_ESCROW);
+            player.getInventory().setChanged();
+            player.containerMenu.broadcastChanges();
+        }
     }
 
     public static boolean isUnchained(ItemStack stack) {
@@ -126,6 +224,7 @@ public final class GrimoireItem extends Item {
 
     private static void playerTick(PlayerTickEvent.Post event){
         if(!(event.getEntity() instanceof ServerPlayer player) || player.tickCount%20!=0)return;
+        recoverDeathEscrow(player);
         ItemStack stack=held(player);
         if(stack.isEmpty() || !isUnchained(stack) || !SunstoneItem.sunlight(player.level(),player.blockPosition().above()))return;
         setGrace(stack,grace(stack)+AngelEnergy.sunlightPerSecond(3));

@@ -33,7 +33,8 @@ public final class GrimoireRenderer extends BlockEntityWithoutLevelRenderer {
             || context==ItemDisplayContext.THIRD_PERSON_LEFT_HAND
             || context==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
         if(held)pose.mulPose(Axis.YP.rotationDegrees(-90));
-        pose.mulPose(Axis.XP.rotationDegrees(90));
+        // Present the open page spread toward the player's face, tilted up like a book being read.
+        pose.mulPose(Axis.XP.rotationDegrees(held?65:90));
         float scale=1.25F*2.5F/6.0F;
         pose.scale(scale,-scale,scale);
         pose.translate(0,-24.0F / 16.0F,0);

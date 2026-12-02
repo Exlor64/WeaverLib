@@ -69,6 +69,7 @@ final class RuneCanvas extends Screen {
     private SpellPart editingPart;
     private int editingGlyph;
     private int editingField;
+    private boolean castSubmitted;
 
     RuneCanvas(Path guidePath) {
         super(Component.translatable("weaverlib.canvas"));
@@ -96,6 +97,10 @@ final class RuneCanvas extends Screen {
             ? GLFW.GLFW_MOUSE_BUTTON_MIDDLE : GLFW.GLFW_MOUSE_BUTTON_RIGHT;
     }
 
+    void beginCastingSession(){
+        castSubmitted=false;
+    }
+
     @Override
     public void tick() {
         if (!minecraft.isWindowActive()) {
@@ -105,11 +110,16 @@ final class RuneCanvas extends Screen {
 
     @Override
     public void removed() {
-        finishStroke();
+        submitCast();
         editingPart = null;
         guideKeyHeld = false;
         cancelPlacement();
         super.removed();
+    }
+
+    @Override
+    public void onClose(){
+        castAndClose();
     }
 
     @Override
@@ -245,6 +255,13 @@ final class RuneCanvas extends Screen {
     }
 
     private void castAndClose() {
+        submitCast();
+        super.onClose();
+    }
+
+    private void submitCast(){
+        if(castSubmitted)return;
+        castSubmitted=true;
         finishStroke();
         if (minecraft.isWindowActive()) {
             learnCurrentRune();
@@ -262,7 +279,6 @@ final class RuneCanvas extends Screen {
             var encodedInk = StrokeInk.packetInk(drawing);
             PacketDistributor.sendToServer(new RuneCast(encodedInk, settings));
         }
-        onClose();
     }
 
     @Override
@@ -301,14 +317,7 @@ final class RuneCanvas extends Screen {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            glyphs.clear();
-            strokes.clear();
-            activeStroke.clear();
-            completedPreviews.clear();
-            arguments.clear();
-            placedGlyphs.clear();
-            runeStatus = null;
-            onClose();
+            castAndClose();
             return true;
         }
         if (canvasKey.equals(InputConstants.getKey(key, scanCode))) {

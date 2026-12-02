@@ -10,7 +10,8 @@
     "RechargePedestalMixin",
     "CloningRecipeMixin",
     "CartographyTableMixin",
-    "BlockEffectMixin"
+    "BlockEffectMixin",
+    "GrimoireInventoryLockMixin"
   ],
   "client": [
     "FocusPaletteMixin",
