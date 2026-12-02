@@ -70,6 +70,7 @@ final class RuneCanvas extends Screen {
     private int editingGlyph;
     private int editingField;
     private boolean castSubmitted;
+    private boolean grimoireCastingSession;
 
     RuneCanvas(Path guidePath) {
         super(Component.translatable("weaverlib.canvas"));
@@ -97,8 +98,9 @@ final class RuneCanvas extends Screen {
             ? GLFW.GLFW_MOUSE_BUTTON_MIDDLE : GLFW.GLFW_MOUSE_BUTTON_RIGHT;
     }
 
-    void beginCastingSession(){
+    void beginCastingSession(boolean openedFromGrimoire){
         castSubmitted=false;
+        grimoireCastingSession=openedFromGrimoire;
     }
 
     @Override
@@ -110,7 +112,8 @@ final class RuneCanvas extends Screen {
 
     @Override
     public void removed() {
-        submitCast();
+        if(grimoireCastingSession)submitCast();
+        else finishStroke();
         editingPart = null;
         guideKeyHeld = false;
         cancelPlacement();
@@ -119,7 +122,8 @@ final class RuneCanvas extends Screen {
 
     @Override
     public void onClose(){
-        castAndClose();
+        if(grimoireCastingSession)castAndClose();
+        else super.onClose();
     }
 
     @Override
@@ -284,7 +288,7 @@ final class RuneCanvas extends Screen {
     @Override
     public boolean keyReleased(int key, int scanCode, int modifiers) {
         if (canvasKey.equals(InputConstants.getKey(key, scanCode))) {
-            castAndClose();
+            if(!grimoireCastingSession)castAndClose();
             return true;
         }
         if (key == GLFW.GLFW_KEY_G) {
@@ -317,7 +321,18 @@ final class RuneCanvas extends Screen {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         if (key == GLFW.GLFW_KEY_ESCAPE) {
-            castAndClose();
+            if(grimoireCastingSession){
+                castAndClose();
+            }else{
+                glyphs.clear();
+                strokes.clear();
+                activeStroke.clear();
+                completedPreviews.clear();
+                arguments.clear();
+                placedGlyphs.clear();
+                runeStatus = null;
+                super.onClose();
+            }
             return true;
         }
         if (canvasKey.equals(InputConstants.getKey(key, scanCode))) {

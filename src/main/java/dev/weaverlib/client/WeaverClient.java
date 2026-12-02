@@ -66,7 +66,7 @@ public final class WeaverClient {
             self.canvas.setAllRunes(WarpUnlock.hasAllRunes(client.player));
             self.canvas.syncResearchRunes(ResearchRunes.learned(client.player));
             self.canvas.setCanvasKey(self.scribing.getKey());
-            self.canvas.beginCastingSession();
+            self.canvas.beginCastingSession(true);
             client.setScreen(self.canvas);
         } else if(dev.weaverlib.angel.GrimoireItem.ANGELIC.equals(mode)
                 && dev.weaverlib.angel.GrimoireItem.angelic(client.player)) {
@@ -148,7 +148,7 @@ public final class WeaverClient {
                 prepareCanvas(client);
                 canvas.setAllRunes(WarpUnlock.hasAllRunes(client.player));
                 canvas.setCanvasKey(scribing.getKey());
-                canvas.beginCastingSession();
+                canvas.beginCastingSession(false);
                 client.setScreen(canvas);
             }
         }
