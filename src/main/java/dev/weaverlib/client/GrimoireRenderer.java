@@ -28,13 +28,15 @@ public final class GrimoireRenderer extends BlockEntityWithoutLevelRenderer {
             int light,int overlay) {
         pose.pushPose();
         pose.translate(.5,.5,.5);
-        boolean held=context==ItemDisplayContext.FIRST_PERSON_LEFT_HAND
-            || context==ItemDisplayContext.FIRST_PERSON_RIGHT_HAND
-            || context==ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+        boolean firstPerson=context==ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+            || context==ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
+        boolean held=firstPerson || context==ItemDisplayContext.THIRD_PERSON_LEFT_HAND
             || context==ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
-        if(held)pose.mulPose(Axis.YP.rotationDegrees(-90));
-        // Present the open page spread toward the player's face, tilted up like a book being read.
-        pose.mulPose(Axis.XP.rotationDegrees(held?65:90));
+        // The yaw turns the pages toward the camera in first person. Third-person hand
+        // transforms already orient the book for observers, so applying that turn there
+        // makes the book appear edge-on/sideways to everyone else.
+        if(firstPerson)pose.mulPose(Axis.YP.rotationDegrees(-90));
+        pose.mulPose(Axis.XP.rotationDegrees(firstPerson?65:90));
         float scale=1.25F*2.5F/6.0F;
         pose.scale(scale,-scale,scale);
         pose.translate(0,-24.0F / 16.0F,0);
