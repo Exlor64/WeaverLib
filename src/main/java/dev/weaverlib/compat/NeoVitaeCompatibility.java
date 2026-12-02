@@ -187,7 +187,7 @@ public final class NeoVitaeCompatibility {
         long remaining=animaPenaltyTicksRemaining(player);
         String wovenText=complexityText(woven);
         String inscribedText=complexityText(inscribed);
-        Component report=Component.literal(player.getName().getString()+" complexity limits: woven "
+        var report=Component.literal(player.getName().getString()+" complexity limits: woven "
             +wovenText+", inscribed "+inscribedText+".");
         if(animaPenalty>0){
             long seconds=(remaining+19)/20;

@@ -72,7 +72,7 @@ final class GrimoireSpeech {
     }
 
     private static long nextInterval(ServerPlayer player){
-        return MIN_INTERVAL_TICKS+player.getRandom().nextLong(MAX_INTERVAL_TICKS-MIN_INTERVAL_TICKS+1);
+        return MIN_INTERVAL_TICKS+player.getRandom().nextInt((int)(MAX_INTERVAL_TICKS-MIN_INTERVAL_TICKS+1));
     }
 
     static Component asGrimoireMessage(String message){
