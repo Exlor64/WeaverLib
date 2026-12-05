@@ -217,6 +217,12 @@ public final class WeaverLib {
                     dev.weaverlib.essentia.EssentiaInfusion.drainNode(player, action.pos(), player.isShiftKeyDown());
                 }
             });
+        registrar.playToServer(dev.weaverlib.essentia.AerGlideInput.TYPE,
+            dev.weaverlib.essentia.AerGlideInput.CODEC, (input, context) -> {
+                if (context.player() instanceof ServerPlayer player) {
+                    dev.weaverlib.essentia.EssentiaInfusion.updateGlideInput(player, input);
+                }
+            });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());
         registrar.playToClient(dev.weaverlib.essentia.AerVisual.TYPE,
             dev.weaverlib.essentia.AerVisual.CODEC, (visual, context) -> visual.receive());

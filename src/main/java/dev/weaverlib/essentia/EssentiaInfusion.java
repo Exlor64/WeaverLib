@@ -850,6 +850,18 @@ public final class EssentiaInfusion {
         }
     }
 
+    public static void updateGlideInput(ServerPlayer player, AerGlideInput input) {
+        GlideState state = AER_GLIDES.get(player.getUUID());
+        if (state == null || state.level != player.serverLevel() || !player.isAlive()
+                || !abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
+                || !player.getMainHandItem().isEmpty()) return;
+        state.forward = input.forward();
+        state.backward = input.backward();
+        state.left = input.left();
+        state.right = input.right();
+        state.ascend = input.ascend();
+    }
+
     private static void tickAerGlides(ServerTickEvent.Post event) {
         for (var entry : AER_GLIDES.entrySet()) {
             ServerPlayer player = event.getServer().getPlayerList().getPlayer(entry.getKey());
@@ -878,28 +890,32 @@ public final class EssentiaInfusion {
             double ceilingY = floorY + maxHeight;
             Vec3 velocity = player.getDeltaMovement();
             double currentY = player.getY();
-            if (currentY > ceilingY || currentY + Math.max(0, velocity.y) > ceilingY) {
+            if (currentY > ceilingY) {
                 player.setPos(player.getX(), ceilingY, player.getZ());
                 velocity = new Vec3(velocity.x, 0, velocity.z);
+                currentY = ceilingY;
             }
             double strength = powerMultiplier(player);
-            Vec3 forward = player.getLookAngle().multiply(1, 0, 1);
-            if (forward.lengthSqr() < 1.0E-4) {
-                float yaw = player.getYRot() * ((float) Math.PI / 180.0F);
-                forward = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
-            } else {
-                forward = forward.normalize();
-            }
-            Vec3 horizontal = velocity.multiply(1, 0, 1).scale(0.84)
-                .add(forward.scale(0.12 * strength));
+            float yaw = player.getYRot() * ((float)Math.PI / 180.0F);
+            Vec3 heading = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+            Vec3 right = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
+            double forwardInput = (state.forward ? 1 : 0) - (state.backward ? 1 : 0);
+            double strafeInput = (state.right ? 1 : 0) - (state.left ? 1 : 0);
+            Vec3 desired = heading.scale(forwardInput).add(right.scale(strafeInput));
+            if (desired.lengthSqr() > 1) desired = desired.normalize();
+            Vec3 horizontal = velocity.multiply(1, 0, 1).scale(desired.lengthSqr() > 0 ? 0.72 : 0.84)
+                .add(desired.scale(0.16 * strength));
             double speedLimit = 0.55 + 0.20 * (strength - 1.0);
             if (horizontal.length() > speedLimit) horizontal = horizontal.normalize().scale(speedLimit);
 
-            double heightAboveGround = player.getY() - floorY;
             double vertical = velocity.y;
-            if (heightAboveGround < 1.15 && vertical < 0.20) vertical = 0.20;
-            else if (heightAboveGround > 1.7 && vertical > 0) vertical = 0;
-            if (player.getY() + Math.max(0, vertical) >= ceilingY) vertical = 0;
+            if (state.ascend) vertical = Math.min(0.50, Math.max(0, vertical) + 0.12 * strength);
+            if (currentY > ceilingY) {
+                player.setPos(player.getX(), ceilingY, player.getZ());
+                vertical = 0;
+            } else if (vertical > 0 && currentY + vertical > ceilingY) {
+                vertical = ceilingY - currentY;
+            }
             player.setDeltaMovement(horizontal.x, vertical, horizontal.z);
             player.hurtMarked = true;
             if (now % 20 == 0) AerVisual.send(player, AerVisual.GLIDE, true, player.position(),
@@ -926,6 +942,7 @@ public final class EssentiaInfusion {
         private final net.minecraft.server.level.ServerLevel level;
         private double lastGroundY;
         private long nextEssentiaCost;
+        private boolean forward, backward, left, right, ascend;
 
         private GlideState(net.minecraft.server.level.ServerLevel level, double lastGroundY,
                 long nextEssentiaCost) {

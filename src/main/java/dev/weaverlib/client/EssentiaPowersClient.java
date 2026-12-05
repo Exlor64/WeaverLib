@@ -129,6 +129,12 @@ final class EssentiaPowersClient {
                     != GLFW.GLFW_PRESS)) {
             stopAerGlide();
         }
+        if (aerGliding && canUseAer(client)) {
+            PacketDistributor.sendToServer(new dev.weaverlib.essentia.AerGlideInput(
+                client.options.keyUp.isDown(), client.options.keyDown.isDown(),
+                client.options.keyLeft.isDown(), client.options.keyRight.isDown(),
+                client.options.keyJump.isDown()));
+        }
         if (aerShielding && (!canUseAer(client) || !client.isWindowActive()
                 || !client.options.keyUse.isDown() || !client.player.isShiftKeyDown())) {
             stopAerShield();
@@ -149,7 +155,7 @@ final class EssentiaPowersClient {
             if (jumpDown && !jumpKeyWasDown) {
                 long now = client.level.getGameTime();
                 boolean quickSecondTap = lastAerJumpTap != Long.MIN_VALUE && now - lastAerJumpTap <= 7;
-                if (quickSecondTap && !client.player.onGround()) {
+                if (quickSecondTap && !client.player.onGround() && !aerGliding) {
                     PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_FLIGHT_TOGGLE));
                     lastAerJumpTap = Long.MIN_VALUE;
                 } else {
