@@ -171,6 +171,7 @@ final class EssentiaFormClient {
             pose.pushPose();
             pose.translate(center.x, center.y, center.z);
             pose.mulPose(event.getCamera().rotation());
+            pose.scale(0.5F, 0.5F, 0.5F);
             NodeRenderer.drawLayers(state, pose, buffers);
             pose.popPose();
             rendered = true;
