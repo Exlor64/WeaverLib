@@ -205,8 +205,8 @@ public final class WeaverLib {
         registrar.playToServer(AngelAction.TYPE, AngelAction.CODEC, (action, context) -> {
             if (context.player() instanceof ServerPlayer player) Angels.handle(player, action);
         });
-        registrar.playToServer(dev.weaverlib.essentia.EssentiaFormAction.TYPE,
-            dev.weaverlib.essentia.EssentiaFormAction.CODEC, (action, context) -> {
+        registrar.playToServer(dev.weaverlib.essentia.EssentiaAction.TYPE,
+            dev.weaverlib.essentia.EssentiaAction.CODEC, (action, context) -> {
                 if (context.player() instanceof ServerPlayer player) {
                     dev.weaverlib.essentia.EssentiaInfusion.handle(player, action);
                 }

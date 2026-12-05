@@ -1,7 +1,6 @@
 package dev.weaverlib.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
-import dev.weaverlib.essentia.EssentiaFormAction;
+import dev.weaverlib.essentia.EssentiaAction;
 import dev.weaverlib.essentia.EssentiaNodeTap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -13,42 +12,52 @@ import com.leclowndu93150.thaumaturge.client.render.NodeAnimation;
 import com.leclowndu93150.thaumaturge.client.render.blockentity.NodeRenderState;
 import com.leclowndu93150.thaumaturge.client.render.blockentity.NodeRenderer;
 import com.leclowndu93150.thaumaturge.content.item.ThaumometerItem;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-final class EssentiaFormClient {
+final class EssentiaPowersClient {
     private int drainCooldown;
     private boolean jumpWasDown;
-    private final KeyMapping toggle = new KeyMapping("key.weaverlib.essentia_form", InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_N, "key.categories.weaverlib");
-    private final KeyMapping power = new KeyMapping("key.weaverlib.essentia_power", InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_B, "key.categories.weaverlib");
-
-    EssentiaFormClient(IEventBus modBus) {
-        modBus.addListener(this::registerKeys);
+    private boolean windCharging;
+    private boolean aerGliding;
+    private boolean aerShielding;
+    private boolean flightChordWasDown;
+    EssentiaPowersClient(IEventBus modBus) {
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::click);
+        NeoForge.EVENT_BUS.addListener(this::mouseButton);
         NeoForge.EVENT_BUS.addListener(this::hud);
         NeoForge.EVENT_BUS.addListener(this::renderAuraNodes);
-    }
-
-    private void registerKeys(RegisterKeyMappingsEvent event) {
-        event.register(toggle);
-        event.register(power);
     }
 
     private void tick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
         if (drainCooldown > 0) drainCooldown--;
+        if (windCharging && (!ready(client) || !client.options.keyAttack.isDown()
+                || !client.player.getMainHandItem().isEmpty()
+                || !dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
+                || dev.weaverlib.essentia.EssentiaInfusion.aspect(client.player)
+                    != dev.weaverlib.essentia.EssentiaAspect.AER)) {
+            PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_WIND_CHARGE_RELEASE));
+            windCharging = false;
+        }
+        if (aerGliding && (!canUseAer(client) || !client.isWindowActive()
+                || GLFW.glfwGetMouseButton(client.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE)
+                    != GLFW.GLFW_PRESS)) {
+            stopAerGlide();
+        }
+        if (aerShielding && (!canUseAer(client) || !client.isWindowActive()
+                || !client.options.keyUse.isDown() || !client.player.isShiftKeyDown())) {
+            stopAerShield();
+        }
         if (ready(client) && client.options.keyUse.isDown() && client.player.getMainHandItem().isEmpty()
                 && drainCooldown == 0) {
             var hit = client.player.pick(client.player.blockInteractionRange(), 1.0F, false);
@@ -59,19 +68,53 @@ final class EssentiaFormClient {
             }
         }
         boolean jumpDown = client.player != null && client.options.keyJump.isDown();
-        if (ready(client) && jumpDown && !jumpWasDown && !client.player.onGround()
-                && dev.weaverlib.essentia.EssentiaInfusion.active(client.player)
+        boolean flightChordDown = client.player != null && jumpDown && client.player.isShiftKeyDown();
+        if (ready(client) && flightChordDown && !flightChordWasDown
+                && dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
                 && dev.weaverlib.essentia.EssentiaInfusion.aspect(client.player)
                     == dev.weaverlib.essentia.EssentiaAspect.AER) {
-            PacketDistributor.sendToServer(new EssentiaFormAction(EssentiaFormAction.AER_JUMP));
+            PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_FLIGHT_TOGGLE));
+        }
+        if (ready(client) && jumpDown && !jumpWasDown && !flightChordDown && !client.player.onGround()
+                && dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
+                && dev.weaverlib.essentia.EssentiaInfusion.aspect(client.player)
+                    == dev.weaverlib.essentia.EssentiaAspect.AER) {
+            PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_JUMP));
         }
         jumpWasDown = jumpDown;
-        while (toggle.consumeClick()) {
-            if (ready(client)) PacketDistributor.sendToServer(new EssentiaFormAction(EssentiaFormAction.TOGGLE));
+        flightChordWasDown = flightChordDown;
+    }
+
+    private void mouseButton(InputEvent.MouseButton.Pre event) {
+        if (event.getButton() != GLFW.GLFW_MOUSE_BUTTON_MIDDLE) return;
+        Minecraft client = Minecraft.getInstance();
+        if (event.getAction() == GLFW.GLFW_PRESS && canUseAer(client)) {
+            event.setCanceled(true);
+            if (!aerGliding) {
+                PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_GLIDE_START));
+                aerGliding = true;
+            }
+        } else if (event.getAction() == GLFW.GLFW_RELEASE && aerGliding) {
+            event.setCanceled(true);
+            stopAerGlide();
         }
-        while (power.consumeClick()) {
-            if (ready(client)) PacketDistributor.sendToServer(new EssentiaFormAction(EssentiaFormAction.POWER));
-        }
+    }
+
+    private void stopAerGlide() {
+        PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_GLIDE_STOP));
+        aerGliding = false;
+    }
+
+    private void stopAerShield() {
+        PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_SHIELD_STOP));
+        aerShielding = false;
+    }
+
+    private static boolean canUseAer(Minecraft client) {
+        return ready(client) && client.screen == null && client.player.getMainHandItem().isEmpty()
+            && dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
+            && dev.weaverlib.essentia.EssentiaInfusion.aspect(client.player)
+                == dev.weaverlib.essentia.EssentiaAspect.AER;
     }
 
     private void click(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
@@ -79,7 +122,7 @@ final class EssentiaFormClient {
         var player = client.player;
         if (client.screen != null || client.level == null || player == null || !player.isAlive()
                 || !player.getMainHandItem().isEmpty() || event.getHand() != InteractionHand.MAIN_HAND
-                || !dev.weaverlib.essentia.EssentiaInfusion.active(player)
+                || !dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(player)
                 || dev.weaverlib.essentia.EssentiaInfusion.aspect(player)
                     != dev.weaverlib.essentia.EssentiaAspect.AER
                 || (!event.isAttack() && !event.isUseItem())) return;
@@ -89,12 +132,32 @@ final class EssentiaFormClient {
                 && (client.level.getBlockState(hit.getBlockPos()).is(dev.weaverlib.essentia.EssentiaInfusion.TABLE.get())
                     || client.level.getBlockEntity(hit.getBlockPos()) instanceof BlockEntityNode)) return;
 
+        if (event.isUseItem() && player.isShiftKeyDown()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            if (!aerShielding) {
+                PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_SHIELD_START));
+                aerShielding = true;
+            }
+            return;
+        }
+
+        if (event.isAttack() && !player.isShiftKeyDown()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            if (!windCharging) {
+                PacketDistributor.sendToServer(new EssentiaAction(EssentiaAction.AER_WIND_CHARGE_START));
+                windCharging = true;
+            }
+            return;
+        }
+
         int action = player.isShiftKeyDown()
-            ? event.isUseItem() ? EssentiaFormAction.AER_WIND_BLADE : EssentiaFormAction.AER_REPULSE
-            : event.isUseItem() ? EssentiaFormAction.AER_BLOCK_BURST : EssentiaFormAction.AER_AIR_PUSH;
+            ? event.isUseItem() ? EssentiaAction.AER_SHIELD_START : EssentiaAction.AER_VACUUM
+            : event.isUseItem() ? EssentiaAction.AER_GUST : EssentiaAction.AER_AIR_PUSH;
         event.setCanceled(true);
         event.setSwingHand(false);
-        PacketDistributor.sendToServer(new EssentiaFormAction(action));
+        PacketDistributor.sendToServer(new EssentiaAction(action));
     }
 
     private void hud(RenderGuiEvent.Post event) {
@@ -106,8 +169,10 @@ final class EssentiaFormClient {
         int maxReserve = dev.weaverlib.essentia.EssentiaInfusion.maxReserve(client.player);
         var text = net.minecraft.network.chat.Component.translatable("weaverlib.essentia.hud",
             net.minecraft.network.chat.Component.translatable("weaverlib.essentia.aspect." + aspect.id()),
-            net.minecraft.network.chat.Component.translatable(dev.weaverlib.essentia.EssentiaInfusion.active(client.player)
-                ? "weaverlib.essentia.active" : "weaverlib.essentia.inactive"), reserve, maxReserve);
+            net.minecraft.network.chat.Component.translatable(
+                dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
+                    ? "weaverlib.essentia.abilities_enabled_short" : "weaverlib.essentia.abilities_disabled_short"),
+            reserve, maxReserve);
         var graphics = event.getGuiGraphics();
         int x = 8, y = 8, width = Math.max(105, client.font.width(text) + 8);
         graphics.fill(x - 3, y - 3, x + width, y + 19, 0xA01E1429);

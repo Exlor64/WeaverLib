@@ -42,7 +42,7 @@ public final class WeaverClient {
         INSTANCE=this;
         modBus.addListener(this::registerKeys);
         angelClient=new AngelClient(modBus);
-        new EssentiaFormClient(modBus);
+        new EssentiaPowersClient(modBus);
         if (WeaverLib.hasGoety()) {
             SoulVision vision = new SoulVision();
             modBus.addListener(vision::registerReload);
@@ -150,8 +150,13 @@ public final class WeaverClient {
             }
         }
         while (scribing.consumeClick()) {
-            if (canOpen && scribing.isDown() && client.isWindowActive()
-                    && client.level != null && client.screen == null) {
+            boolean usableInput = client.player != null && client.player.isAlive() && !client.player.isSpectator()
+                && client.isWindowActive() && client.level != null && client.screen == null
+                && client.getConnection() != null;
+            if (usableInput && dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(client.player)) {
+                PacketDistributor.sendToServer(new dev.weaverlib.essentia.EssentiaAction(
+                    dev.weaverlib.essentia.EssentiaAction.TOGGLE));
+            } else if (usableInput && canOpen && scribing.isDown()) {
                 prepareCanvas(client);
                 canvas.setAllRunes(WarpUnlock.hasAllRunes(client.player));
                 canvas.setCanvasKey(scribing.getKey());
