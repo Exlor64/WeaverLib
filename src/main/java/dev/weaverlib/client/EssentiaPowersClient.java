@@ -15,7 +15,6 @@ import com.leclowndu93150.thaumaturge.content.item.ThaumometerItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.Vec3;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -64,7 +63,8 @@ final class EssentiaPowersClient {
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
         var buffers = client.renderBuffers().bufferSource();
-        var lines = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines());
+        var surface = buffers.getBuffer(AerMesh.surfaceLayer());
+        var detail = buffers.getBuffer(AerMesh.detailLayer());
         var iterator = AER_CUES.entrySet().iterator();
         while (iterator.hasNext()) {
             AerCue cue = iterator.next().getValue();
@@ -76,173 +76,41 @@ final class EssentiaPowersClient {
             double age = now + partial - cue.started;
             if (entity == null || !entity.isAlive() || entity.distanceToSqr(camera) > 280 * 280
                     || (!persistent && age >= visual.duration())) { iterator.remove(); continue; }
+            var poseFrame = pose.last();
             Vec3 at = entity.getPosition(partial);
-            if (visual.effect() == dev.weaverlib.essentia.AerVisual.SLASH) {
+            if (visual.effect() == dev.weaverlib.essentia.AerVisual.SLASH
+                    || visual.effect() == dev.weaverlib.essentia.AerVisual.BLADE) {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
                 Vec3 center = visual.origin().add(visual.direction().scale(visual.duration() * 1.25 * progress))
                     .subtract(camera);
-                drawSlash(lines, pose, center, visual.direction(), visual.axis(), visual.scale(), 0.62);
-            } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.BLADE) {
-                double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
-                Vec3 center = visual.origin().add(visual.direction().scale(visual.duration() * 1.25 * progress))
-                    .subtract(camera);
-                drawSlash(lines, pose, center, visual.direction(), visual.axis(), 1.25, 0.46 * (1 - progress * 0.5));
+                AerMesh.blade(surface, detail, poseFrame, center, visual.direction(), visual.axis(),
+                    visual.scale(), 1 - progress * .25);
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GUST) {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
-                drawGust(lines, pose, visual.origin().subtract(camera), visual.direction(), visual.axis(),
-                    visual.scale() * progress, 0.38);
+                AerMesh.cone(surface, detail, poseFrame, visual.origin().subtract(camera),
+                    visual.direction(), visual.axis(), visual.scale(), progress, .95);
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.BURST) {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
-                drawBurst(lines, pose, visual.origin().subtract(camera), visual.scale() * progress,
-                    0.48 * (1 - progress));
+                AerMesh.burst(surface, detail, poseFrame, visual.origin().subtract(camera),
+                    visual.scale() * progress, progress, .75 * (1 - progress));
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.VACUUM) {
                 double fade = Math.clamp(1.0 - age / Math.max(1, visual.duration()), 0.0, 1.0);
-                drawVacuum(lines, pose, visual.origin().subtract(camera), visual.scale(), age, 0.28 * fade);
+                AerMesh.vortex(surface, detail, poseFrame, visual.origin().subtract(camera),
+                    visual.scale(), age, fade);
             } else {
-                Vec3 center = at.subtract(camera).add(0, entity.getBbHeight() * 0.5, 0);
+                Vec3 center = at.subtract(camera).add(0, entity.getBbHeight() * .5, 0);
                 if (visual.effect() == dev.weaverlib.essentia.AerVisual.SHIELD)
-                    drawShield(lines, pose, center, age, 0.34);
-                else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GLIDE)
-                    drawGlide(lines, pose, center, entity.getLookAngle(), age, 0.38);
-                else if (visual.effect() == dev.weaverlib.essentia.AerVisual.FLIGHT)
-                    drawFlight(lines, pose, center, age, 0.38);
+                    AerMesh.bubble(surface, detail, poseFrame, center, age, 1.0);
+                else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GLIDE) {
+                    Vec3 motion = entity.getDeltaMovement().multiply(1, 0, 1);
+                    AerMesh.current(surface, detail, poseFrame, center,
+                        motion.lengthSqr() > .01 ? motion.normalize() : entity.getLookAngle(), age, .95);
+                } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.FLIGHT)
+                    AerMesh.spiral(surface, detail, poseFrame, center, age, .95);
             }
         }
-        buffers.endBatch(net.minecraft.client.renderer.RenderType.lines());
-    }
-
-    private static void drawSlash(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, Vec3 direction, Vec3 axis,
-            double width, double alpha) {
-        Vec3 normal = direction.cross(axis).normalize();
-        for (int ribbon = -1; ribbon <= 1; ribbon++) {
-            Vec3 offset = normal.scale(ribbon * 0.035);
-            Vec3 previous = center.add(offset).add(axis.scale(-width * 0.5));
-            for (int i = 1; i <= 10; i++) {
-                double t = i / 10.0;
-                Vec3 next = center.add(offset).add(axis.scale((t - 0.5) * width))
-                    .add(direction.scale(Math.sin(t * Math.PI) * 0.07 * ribbon));
-                line(out, pose, previous, next, 0.72, 0.88, 1.0, alpha * (ribbon == 0 ? 1 : 0.55));
-                previous = next;
-            }
-        }
-    }
-
-    private static void drawGust(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 origin, Vec3 direction, Vec3 side,
-            double distance, double alpha) {
-        Vec3 up = direction.cross(side).normalize();
-        Vec3 center = origin.add(direction.scale(distance));
-        double radius = Math.max(0.12, distance * 0.48);
-        for (int i = 0; i < 32; i++) {
-            double a = Math.TAU * i / 32, b = Math.TAU * (i + 1) / 32;
-            Vec3 p = center.add(side.scale(Math.cos(a) * radius)).add(up.scale(Math.sin(a) * radius));
-            Vec3 q = center.add(side.scale(Math.cos(b) * radius)).add(up.scale(Math.sin(b) * radius));
-            line(out, pose, p, q, 0.68, 0.84, 1.0, alpha);
-        }
-        for (int i = -1; i <= 1; i++) {
-            Vec3 edge = side.scale(i * radius * 0.45).add(up.scale(Math.sqrt(1 - i * i * 0.18) * radius));
-            line(out, pose, origin.add(direction.scale(distance * 0.12)).add(edge.scale(0.12)),
-                center.add(edge), 0.72, 0.88, 1.0, alpha * 0.58);
-        }
-    }
-
-    private static void drawVacuum(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, double radius, double age, double alpha) {
-        for (int ring = 0; ring < 3; ring++) {
-            double r = radius * (0.38 + ring * 0.25);
-            double yScale = 0.55 + ring * 0.12;
-            Vec3 previous = center.add(r, 0, 0);
-            for (int i = 1; i <= 64; i++) {
-                double a = Math.TAU * i / 64;
-                Vec3 next = center.add(Math.cos(a) * r, Math.sin(a + age * 0.008) * r * yScale,
-                    Math.sin(a) * r);
-                line(out, pose, previous, next, 0.64, 0.82, 0.96, alpha * (1 - ring * 0.16));
-                previous = next;
-            }
-        }
-    }
-
-    private static void drawBurst(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, double radius, double alpha) {
-        for (int ring = 0; ring < 3; ring++) {
-            double r = radius * (0.45 + ring * 0.25);
-            Vec3 previous = center.add(r, 0, 0);
-            for (int i = 1; i <= 48; i++) {
-                double a = Math.TAU * i / 48;
-                Vec3 next = center.add(Math.cos(a) * r, 0, Math.sin(a) * r);
-                line(out, pose, previous, next, 0.7, 0.87, 1.0, alpha * (1 - ring * 0.18));
-                previous = next;
-            }
-        }
-    }
-
-    private static void drawShield(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, double age, double alpha) {
-        for (int ring = -2; ring <= 2; ring++) {
-            double latitude = ring * Math.PI / 8.0, radius = 0.86 * Math.cos(latitude);
-            Vec3 previous = center.add(radius, 1.18 * Math.sin(latitude), 0);
-            for (int i = 1; i <= 48; i++) {
-                double a = Math.TAU * i / 48 + age * 0.002;
-                Vec3 next = center.add(Math.cos(a) * radius, 1.18 * Math.sin(latitude), Math.sin(a) * radius);
-                line(out, pose, previous, next, 0.7, 0.86, 1.0, alpha);
-                previous = next;
-            }
-        }
-        for (int meridian = 0; meridian < 4; meridian++) {
-            double longitude = meridian * Math.PI / 2.0 + age * 0.001;
-            Vec3 previous = center.add(Math.cos(longitude) * 0.86, -1.16, Math.sin(longitude) * 0.86);
-            for (int i = 1; i <= 24; i++) {
-                double a = -Math.PI / 2 + Math.PI * i / 24;
-                Vec3 next = center.add(Math.cos(longitude) * 0.86 * Math.cos(a), 1.16 * Math.sin(a),
-                    Math.sin(longitude) * 0.86 * Math.cos(a));
-                line(out, pose, previous, next, 0.7, 0.86, 1.0, alpha * 0.6);
-                previous = next;
-            }
-        }
-    }
-
-    private static void drawGlide(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, Vec3 direction, double age, double alpha) {
-        Vec3 forward = direction.multiply(1, 0, 1).normalize();
-        if (forward.lengthSqr() < 0.01) forward = new Vec3(0, 0, 1);
-        Vec3 side = new Vec3(-forward.z, 0, forward.x);
-        for (int ribbon = -1; ribbon <= 1; ribbon++) {
-            Vec3 previous = center.add(side.scale(ribbon * 0.28)).add(0, -0.72, 0);
-            for (int i = 1; i <= 18; i++) {
-                double t = i / 18.0;
-                Vec3 next = center.add(side.scale(ribbon * 0.28 + Math.sin(t * Math.PI * 2 + age * 0.025) * 0.06))
-                    .add(forward.scale(-t * 1.4)).add(0, -0.72 + Math.sin(t * Math.PI) * 0.08, 0);
-                line(out, pose, previous, next, 0.72, 0.88, 1.0, alpha * (ribbon == 0 ? 1 : 0.6));
-                previous = next;
-            }
-        }
-    }
-
-    private static void drawFlight(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 center, double age, double alpha) {
-        for (int ribbon = 0; ribbon < 3; ribbon++) {
-            Vec3 previous = center.add(0.56, -0.78, 0);
-            for (int i = 1; i <= 32; i++) {
-                double t = i / 32.0, angle = t * Math.TAU * 1.2 + ribbon * Math.TAU / 3 + age * 0.006;
-                double radius = 0.48 + 0.12 * Math.sin(t * Math.PI);
-                Vec3 next = center.add(Math.cos(angle) * radius, -0.78 + t * 1.56, Math.sin(angle) * radius);
-                line(out, pose, previous, next, 0.7, 0.85, 1.0, alpha);
-                previous = next;
-            }
-        }
-    }
-
-    private static void line(VertexConsumer out,
-            com.mojang.blaze3d.vertex.PoseStack pose, Vec3 from, Vec3 to,
-            double red, double green, double blue, double alpha) {
-        int a = (int) Math.round(Math.clamp(alpha, 0, 1) * 255);
-        out.addVertex(pose.last().pose(), (float) from.x, (float) from.y, (float) from.z)
-            .setColor((int)(red * 255), (int)(green * 255), (int)(blue * 255), a)
-            .setNormal(pose.last(), 0, 1, 0);
-        out.addVertex(pose.last().pose(), (float) to.x, (float) to.y, (float) to.z)
-            .setColor((int)(red * 255), (int)(green * 255), (int)(blue * 255), a)
-            .setNormal(pose.last(), 0, 1, 0);
+        buffers.endBatch(AerMesh.surfaceLayer());
+        buffers.endBatch(AerMesh.detailLayer());
     }
 
     private record AerCue(dev.weaverlib.essentia.AerVisual visual, long started) {}
