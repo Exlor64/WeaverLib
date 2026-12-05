@@ -88,13 +88,26 @@ public final class Angels {
         ATTACHMENTS.register("angel_formation", () -> AttachmentType.builder(() -> Formation.NONE)
             .sync(FORMATION_CODEC).build());
 
-    private static final StreamCodec<io.netty.buffer.ByteBuf, View> CODEC = StreamCodec.composite(
-        ByteBufCodecs.VAR_INT, View::rank, ByteBufCodecs.VAR_INT, View::energy,
-        ByteBufCodecs.VAR_INT, View::capacity,
-        ByteBufCodecs.VAR_INT, v -> (v.active() ? 1 : 0) | (v.fast() ? 2 : 0) | (v.defending() ? 4 : 0),
-        ByteBufCodecs.VAR_INT, View::wing, ByteBufCodecs.VAR_LONG, View::swing, ByteBufCodecs.VAR_LONG, View::spin,
-        (rank, energy, capacity, flags, wing, swing, spin) ->
-            new View(rank, energy, capacity, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, wing, swing, spin));
+    private static final StreamCodec<io.netty.buffer.ByteBuf, View> CODEC = StreamCodec.of((buf, view) -> {
+        ByteBufCodecs.VAR_INT.encode(buf, view.rank());
+        ByteBufCodecs.VAR_INT.encode(buf, view.energy());
+        ByteBufCodecs.VAR_INT.encode(buf, view.capacity());
+        ByteBufCodecs.VAR_INT.encode(buf,
+            (view.active() ? 1 : 0) | (view.fast() ? 2 : 0) | (view.defending() ? 4 : 0));
+        ByteBufCodecs.VAR_INT.encode(buf, view.wing());
+        ByteBufCodecs.VAR_LONG.encode(buf, view.swing());
+        ByteBufCodecs.VAR_LONG.encode(buf, view.spin());
+    }, buf -> {
+        int rank = ByteBufCodecs.VAR_INT.decode(buf);
+        int energy = ByteBufCodecs.VAR_INT.decode(buf);
+        int capacity = ByteBufCodecs.VAR_INT.decode(buf);
+        int flags = ByteBufCodecs.VAR_INT.decode(buf);
+        int wing = ByteBufCodecs.VAR_INT.decode(buf);
+        long swing = ByteBufCodecs.VAR_LONG.decode(buf);
+        long spin = ByteBufCodecs.VAR_LONG.decode(buf);
+        return new View(rank, energy, capacity, (flags & 1) != 0, (flags & 2) != 0,
+            (flags & 4) != 0, wing, swing, spin);
+    });
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<View>> VIEW =
         ATTACHMENTS.register("angel_view", () -> AttachmentType.builder(() -> View.HUMAN).sync(CODEC).build());
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<Session>> SESSION =
