@@ -890,11 +890,6 @@ public final class EssentiaInfusion {
             double ceilingY = floorY + maxHeight;
             Vec3 velocity = player.getDeltaMovement();
             double currentY = player.getY();
-            if (currentY > ceilingY) {
-                player.setPos(player.getX(), ceilingY, player.getZ());
-                velocity = new Vec3(velocity.x, 0, velocity.z);
-                currentY = ceilingY;
-            }
             double strength = powerMultiplier(player);
             float yaw = player.getYRot() * ((float)Math.PI / 180.0F);
             Vec3 heading = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
@@ -909,9 +904,17 @@ public final class EssentiaInfusion {
             if (horizontal.length() > speedLimit) horizontal = horizontal.normalize().scale(speedLimit);
 
             double vertical = velocity.y;
-            if (state.ascend) vertical = Math.min(0.50, Math.max(0, vertical) + 0.12 * strength);
-            if (currentY > ceilingY) {
-                player.setPos(player.getX(), ceilingY, player.getZ());
+            if (state.ascend) {
+                double headroom = ceilingY - currentY;
+                // Ease upward input near the ceiling instead of snapping the player down to it.
+                double ascentFactor = Math.clamp(headroom / 2.0, 0.0, 1.0);
+                double targetVertical = Math.min(0.50, Math.max(0, vertical) + 0.12 * strength)
+                    * ascentFactor;
+                vertical += (targetVertical - vertical) * 0.35;
+            }
+            // The height limit restricts gaining altitude. It never pulls a player down
+            // when they begin a glide above the limit; gravity remains free to act normally.
+            if (currentY >= ceilingY && vertical > 0) {
                 vertical = 0;
             } else if (vertical > 0 && currentY + vertical > ceilingY) {
                 vertical = ceilingY - currentY;
