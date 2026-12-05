@@ -254,19 +254,15 @@ final class EssentiaPowersClient {
         if (aspect == dev.weaverlib.essentia.EssentiaAspect.NONE) return;
         int reserve = dev.weaverlib.essentia.EssentiaInfusion.reserve(client.player);
         int maxReserve = dev.weaverlib.essentia.EssentiaInfusion.maxReserve(client.player);
-        var text = net.minecraft.network.chat.Component.translatable("weaverlib.essentia.hud",
-            net.minecraft.network.chat.Component.translatable("weaverlib.essentia.aspect." + aspect.id()),
-            net.minecraft.network.chat.Component.translatable(
-                dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player)
-                    ? "weaverlib.essentia.abilities_enabled_short" : "weaverlib.essentia.abilities_disabled_short"),
-            reserve, maxReserve);
+        var aspectKey = net.minecraft.resources.ResourceKey.create(IAspect.REGISTRY_KEY, aspect.thaumaturgeId());
+        int color = client.level.registryAccess().registryOrThrow(IAspect.REGISTRY_KEY)
+            .getHolderOrThrow(aspectKey).value().color();
         var graphics = event.getGuiGraphics();
-        int x = 8, y = 8, width = Math.max(105, client.font.width(text) + 8);
-        graphics.fill(x - 3, y - 3, x + width, y + 19, 0xA01E1429);
-        graphics.drawString(client.font, text, x, y, 0xFFE7D4B4, false);
-        graphics.fill(x, y + 12, x + width - 8, y + 15, 0xFF443B32);
-        graphics.fill(x, y + 12, x + (width - 8) * reserve / Math.max(1, maxReserve),
-            y + 15, 0xFFBDA46A);
+        int centerX = graphics.guiWidth() / 2;
+        int top = graphics.guiHeight() - 57;
+        drawEssentiaOrb(graphics, centerX, top, color,
+            reserve / (float) Math.max(1, maxReserve),
+            dev.weaverlib.essentia.EssentiaInfusion.abilitiesEnabled(client.player));
         if (client.options.keyUse.isDown() && client.player.isShiftKeyDown()
                 && client.player.getMainHandItem().isEmpty() && client.hitResult instanceof BlockHitResult hit
                 && hit.getType() == HitResult.Type.BLOCK
@@ -274,10 +270,61 @@ final class EssentiaPowersClient {
                 && maxReserve < dev.weaverlib.essentia.EssentiaInfusion.MAX_RESERVE_CAPACITY) {
             var hint = net.minecraft.network.chat.Component.translatable("weaverlib.essentia.nurture_progress",
                 dev.weaverlib.essentia.EssentiaInfusion.nodeNurturingProgress(client.player), 10);
-            int hintWidth = client.font.width(hint) + 8;
-            graphics.fill(x - 3, y + 21, x + hintWidth, y + 36, 0xA01E1429);
-            graphics.drawString(client.font, hint, x, y + 24, 0xFFE7D4B4, false);
+            int hintWidth = client.font.width(hint);
+            int hintY = top - 12;
+            graphics.drawString(client.font, hint, centerX - hintWidth / 2, hintY, 0xFFE7D4B4, true);
         }
+    }
+
+    private static void drawEssentiaOrb(net.minecraft.client.gui.GuiGraphics graphics, int centerX,
+            int top, int aspectColor, float reservePercent, boolean powersActive) {
+        final int outerRadius = 10;
+        final int innerRadius = 8;
+        int border = powersActive ? 0xFFFFFFFF : shadeColor(aspectColor, 0.24F);
+        int darkEssentia = shadeColor(aspectColor, 0.32F);
+        int brightEssentia = mixColor(aspectColor, 0xFFFFFFFF, 0.20F);
+        int fillRows = Math.round(Math.clamp(reservePercent, 0.0F, 1.0F) * (innerRadius * 2 + 1));
+
+        for (int dy = -outerRadius; dy <= outerRadius; dy++) {
+            int halfWidth = (int) Math.floor(Math.sqrt(outerRadius * outerRadius - dy * dy));
+            graphics.fill(centerX - halfWidth, top + outerRadius + dy,
+                centerX + halfWidth + 1, top + outerRadius + dy + 1, border);
+        }
+
+        for (int dy = -innerRadius; dy <= innerRadius; dy++) {
+            int halfWidth = (int) Math.floor(Math.sqrt(innerRadius * innerRadius - dy * dy));
+            int rowY = top + outerRadius + dy;
+            graphics.fill(centerX - halfWidth, rowY, centerX + halfWidth + 1, rowY + 1, darkEssentia);
+            if (dy + innerRadius >= innerRadius * 2 + 1 - fillRows) {
+                float centerGlow = 0.08F + 0.14F * (1.0F - Math.abs(dy) / (float) innerRadius);
+                int rowColor = mixColor(brightEssentia, 0xFFFFFFFF, centerGlow);
+                graphics.fill(centerX - halfWidth, rowY, centerX + halfWidth + 1, rowY + 1, rowColor);
+            }
+        }
+
+        // A compact central highlight gives the filled orb a softly luminous core.
+        int coreColor = mixColor(aspectColor, 0xFFFFFFFF, 0.42F);
+        for (int dy = -3; dy <= 3; dy++) {
+            if (dy + innerRadius < innerRadius * 2 + 1 - fillRows) continue;
+            int halfWidth = (int) Math.floor(Math.sqrt(9 - dy * dy));
+            int rowY = top + outerRadius + dy;
+            graphics.fill(centerX - halfWidth, rowY, centerX + halfWidth + 1, rowY + 1, coreColor);
+        }
+    }
+
+    private static int shadeColor(int color, float factor) {
+        int red = Math.round(((color >> 16) & 0xFF) * factor);
+        int green = Math.round(((color >> 8) & 0xFF) * factor);
+        int blue = Math.round((color & 0xFF) * factor);
+        return 0xFF000000 | (red << 16) | (green << 8) | blue;
+    }
+
+    private static int mixColor(int from, int to, float amount) {
+        float t = Math.clamp(amount, 0.0F, 1.0F);
+        int red = Math.round(((from >> 16) & 0xFF) * (1 - t) + ((to >> 16) & 0xFF) * t);
+        int green = Math.round(((from >> 8) & 0xFF) * (1 - t) + ((to >> 8) & 0xFF) * t);
+        int blue = Math.round((from & 0xFF) * (1 - t) + (to & 0xFF) * t);
+        return 0xFF000000 | (red << 16) | (green << 8) | blue;
     }
 
     private void renderAuraNodes(RenderLevelStageEvent event) {
