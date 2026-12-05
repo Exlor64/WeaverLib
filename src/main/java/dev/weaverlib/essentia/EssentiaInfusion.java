@@ -7,6 +7,8 @@ import com.leclowndu93150.thaumaturge.content.essentia.jar.AbstractBlockEntityJa
 import com.leclowndu93150.thaumaturge.content.essentia.jar.BlockEntityJar;
 import com.leclowndu93150.thaumaturge.content.infusion.BlockPedestal;
 import com.leclowndu93150.thaumaturge.registry.TTBlocks;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.serialization.Codec;
 import dev.weaverlib.WeaverLib;
 import java.util.ArrayList;
@@ -16,6 +18,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +42,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -48,6 +54,8 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 public final class EssentiaInfusion {
     public static final int STARTING_RESERVE = 100;
     public static final int MAX_RESERVE_CAPACITY = 100_000;
+    public static final int CAPACITY_PER_LEVEL = 100;
+    public static final int MAX_LEVEL = MAX_RESERVE_CAPACITY / CAPACITY_PER_LEVEL;
     /** Kept as the initial HUD scale for source compatibility; live HUDs should use maxReserve(player). */
     public static final int CAPACITY = STARTING_RESERVE;
     private static final int RITUAL_ESSENTIA_COST = 4000;
@@ -109,6 +117,7 @@ public final class EssentiaInfusion {
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::tick);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::jump);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::logout);
+        NeoForge.EVENT_BUS.addListener(EssentiaInfusion::registerCommands);
     }
 
     public static EssentiaAspect aspect(Player player) {
@@ -126,6 +135,56 @@ public final class EssentiaInfusion {
             STARTING_RESERVE, MAX_RESERVE_CAPACITY);
     }
 
+    /** Levels are derived from capacity: level 1 is 100 reserve, and every level adds 100. */
+    public static int level(Player player) {
+        if (aspect(player) == EssentiaAspect.NONE) return 0;
+        return Math.clamp(maxReserve(player) / CAPACITY_PER_LEVEL, 1, MAX_LEVEL);
+    }
+
+    public static void setImbuement(ServerPlayer player, EssentiaAspect chosen, int level) {
+        int capacity = capacityForLevel(level);
+        player.setData(ASPECT, chosen.ordinal());
+        player.setData(MAX_RESERVE, capacity);
+        player.setData(RESERVE, capacity);
+        player.setData(NODE_NURTURING, 0);
+        player.setData(ACTIVE, false);
+        clearWeaving(player);
+    }
+
+    public static boolean setAspect(ServerPlayer player, EssentiaAspect chosen) {
+        if (dev.weaverlib.angel.Angels.rank(player) > 0) return false;
+        int currentLevel = level(player);
+        int currentReserve = reserve(player);
+        int capacity = currentLevel == 0 ? STARTING_RESERVE : maxReserve(player);
+        player.setData(ASPECT, chosen.ordinal());
+        player.setData(MAX_RESERVE, capacity);
+        player.setData(RESERVE, currentLevel == 0 ? capacity : Math.min(currentReserve, capacity));
+        player.setData(NODE_NURTURING, 0);
+        player.setData(ACTIVE, false);
+        clearWeaving(player);
+        return true;
+    }
+
+    public static boolean setLevel(ServerPlayer player, int level) {
+        if (aspect(player) == EssentiaAspect.NONE || dev.weaverlib.angel.Angels.rank(player) > 0) return false;
+        int capacity = capacityForLevel(level);
+        player.setData(MAX_RESERVE, capacity);
+        player.setData(RESERVE, Math.min(reserve(player), capacity));
+        player.setData(NODE_NURTURING, 0);
+        return true;
+    }
+
+    private static int capacityForLevel(int level) {
+        if (level < 1 || level > MAX_LEVEL) throw new IllegalArgumentException("Invalid imbuement level");
+        return level * CAPACITY_PER_LEVEL;
+    }
+
+    private static void clearWeaving(ServerPlayer player) {
+        NEXT_POWER.remove(player.getUUID());
+        dev.weaverlib.spell.EternalSpells.clearWoven(player);
+        dev.weaverlib.spell.ChannelSpells.clearWoven(player);
+    }
+
     public static int nodeNurturingProgress(Player player) {
         return player.getExistingData(NODE_NURTURING).orElse(0);
     }
@@ -140,6 +199,121 @@ public final class EssentiaInfusion {
 
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(TABLE_ITEM.get());
+    }
+
+    private static void registerCommands(RegisterCommandsEvent event) {
+        var aspectArgument = Commands.argument("aspect", StringArgumentType.word())
+            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                List.of("aer", "aqua", "ignis", "terra", "herba", "victus"), builder));
+        event.getDispatcher().register(Commands.literal("weaverimbued")
+            .requires(source -> source.hasPermission(2))
+            .then(Commands.literal("set")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(Commands.argument("aspect", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            List.of("aer", "aqua", "ignis", "terra", "herba", "victus"), builder))
+                        .then(Commands.argument("level", IntegerArgumentType.integer(1, MAX_LEVEL))
+                            .executes(context -> commandSet(context.getSource(),
+                                EntityArgument.getPlayer(context, "player"),
+                                StringArgumentType.getString(context, "aspect"),
+                                IntegerArgumentType.getInteger(context, "level")))))))
+            .then(Commands.literal("type")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(aspectArgument
+                        .executes(context -> commandType(context.getSource(),
+                            EntityArgument.getPlayer(context, "player"),
+                            StringArgumentType.getString(context, "aspect"))))))
+            .then(Commands.literal("level")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(Commands.argument("level", IntegerArgumentType.integer(1, MAX_LEVEL))
+                        .executes(context -> commandLevel(context.getSource(),
+                            EntityArgument.getPlayer(context, "player"),
+                            IntegerArgumentType.getInteger(context, "level"))))))
+            .then(Commands.literal("info")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .executes(context -> commandInfo(context.getSource(),
+                        EntityArgument.getPlayer(context, "player")))))
+            .then(Commands.literal("clear")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .executes(context -> commandClear(context.getSource(),
+                        EntityArgument.getPlayer(context, "player"))))));
+    }
+
+    private static EssentiaAspect commandAspect(String value) {
+        for (EssentiaAspect aspect : EssentiaAspect.values()) {
+            if (aspect != EssentiaAspect.NONE && aspect.id().equalsIgnoreCase(value)) return aspect;
+        }
+        return null;
+    }
+
+    private static int commandSet(net.minecraft.commands.CommandSourceStack source, ServerPlayer player,
+                                  String aspectName, int level) {
+        EssentiaAspect chosen = commandAspect(aspectName);
+        if (chosen == null) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_invalid_aspect"));
+            return 0;
+        }
+        if (dev.weaverlib.angel.Angels.rank(player) > 0) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_angel"));
+            return 0;
+        }
+        setImbuement(player, chosen, level);
+        source.sendSuccess(() -> Component.translatable("weaverlib.essentia.command_set",
+            player.getDisplayName(), Component.translatable("weaverlib.essentia.aspect." + chosen.id()), level), false);
+        return 1;
+    }
+
+    private static int commandType(net.minecraft.commands.CommandSourceStack source, ServerPlayer player,
+                                   String aspectName) {
+        EssentiaAspect chosen = commandAspect(aspectName);
+        if (chosen == null) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_invalid_aspect"));
+            return 0;
+        }
+        if (!setAspect(player, chosen)) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_angel"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("weaverlib.essentia.command_type",
+            player.getDisplayName(), Component.translatable("weaverlib.essentia.aspect." + chosen.id()), level(player)), false);
+        return 1;
+    }
+
+    private static int commandLevel(net.minecraft.commands.CommandSourceStack source, ServerPlayer player, int level) {
+        if (aspect(player) == EssentiaAspect.NONE) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_not_imbued", player.getDisplayName()));
+            return 0;
+        }
+        if (!setLevel(player, level)) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_angel"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("weaverlib.essentia.command_level",
+            player.getDisplayName(), level, reserve(player), maxReserve(player)), false);
+        return 1;
+    }
+
+    private static int commandInfo(net.minecraft.commands.CommandSourceStack source, ServerPlayer player) {
+        EssentiaAspect aspect = aspect(player);
+        if (aspect == EssentiaAspect.NONE) {
+            source.sendFailure(Component.translatable("weaverlib.essentia.command_not_imbued", player.getDisplayName()));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.translatable("weaverlib.essentia.command_info",
+            player.getDisplayName(), Component.translatable("weaverlib.essentia.aspect." + aspect.id()),
+            level(player), reserve(player), maxReserve(player)), false);
+        return 1;
+    }
+
+    private static int commandClear(net.minecraft.commands.CommandSourceStack source, ServerPlayer player) {
+        player.setData(ASPECT, EssentiaAspect.NONE.ordinal());
+        player.setData(RESERVE, 0);
+        player.setData(MAX_RESERVE, STARTING_RESERVE);
+        player.setData(NODE_NURTURING, 0);
+        player.setData(ACTIVE, false);
+        clearWeaving(player);
+        source.sendSuccess(() -> Component.translatable("weaverlib.essentia.command_clear", player.getDisplayName()), false);
+        return 1;
     }
 
     public static ServerPlayer sleeperAt(Level level, BlockPos center) {

@@ -83,7 +83,8 @@ public final class WarpUnlock {
 
     public static boolean canOpenCanvas(Player player) {
         return !PaladinRestrictions.blocked(player)
-            && !dev.weaverlib.essentia.EssentiaInfusion.hasImbuement(player)
+            && dev.weaverlib.essentia.EssentiaInfusion.aspect(player)
+                == dev.weaverlib.essentia.EssentiaAspect.NONE
             && (dev.weaverlib.angel.GrimoireItem.weaving(player)
                 || player.getExistingData(CANVAS_ACCESS).orElse(false));
     }
@@ -202,6 +203,13 @@ public final class WarpUnlock {
     }
 
     public static boolean check(ServerPlayer player, boolean showProgress) {
+        if (dev.weaverlib.essentia.EssentiaInfusion.aspect(player)
+                != dev.weaverlib.essentia.EssentiaAspect.NONE) {
+            if (showProgress) {
+                player.displayClientMessage(Component.translatable("weaverlib.essentia.weaving_forbidden"), true);
+            }
+            return false;
+        }
         if(!PaladinRestrictions.allow(player,showProgress))return false;
         int required = REQUIRED_WARP.get();
         // An absent attachment means natural progression. Stored false means an explicit operator lock.

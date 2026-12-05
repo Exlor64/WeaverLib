@@ -10,6 +10,7 @@ import dev.weaverlib.ResearchRunes;
 import dev.weaverlib.spell.Inscriptions;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.api.distmarker.Dist;
@@ -59,6 +60,12 @@ public final class WeaverClient {
         var client=Minecraft.getInstance();
         var self=INSTANCE;
         if(self==null || client.player==null || client.level==null || client.screen!=null)return;
+        if (dev.weaverlib.angel.GrimoireItem.WEAVING.equals(mode)
+                && dev.weaverlib.essentia.EssentiaInfusion.aspect(client.player)
+                    != dev.weaverlib.essentia.EssentiaAspect.NONE) {
+            client.player.displayClientMessage(Component.translatable("weaverlib.essentia.weaving_forbidden"), true);
+            return;
+        }
         if(dev.weaverlib.angel.GrimoireItem.WEAVING.equals(mode)
                 && dev.weaverlib.angel.GrimoireItem.weaving(client.player)
                 && WarpUnlock.canOpenCanvas(client.player)) {
