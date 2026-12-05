@@ -4,9 +4,7 @@ import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectInstance;
 import com.leclowndu93150.thaumaturge.api.aura.AuraHelper;
 import com.leclowndu93150.thaumaturge.content.aura.node.BlockEntityNode;
-import com.leclowndu93150.thaumaturge.content.essentia.jar.AbstractBlockEntityJar;
 import com.leclowndu93150.thaumaturge.content.essentia.jar.BlockEntityJar;
-import com.leclowndu93150.thaumaturge.content.infusion.BlockPedestal;
 import com.leclowndu93150.thaumaturge.registry.TTBlocks;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -61,8 +59,7 @@ public final class EssentiaInfusion {
     /** Kept as the initial HUD scale for source compatibility; live HUDs should use maxReserve(player). */
     public static final int CAPACITY = STARTING_RESERVE;
     private static final int RITUAL_ESSENTIA_COST = 4000;
-    private static final int JAR_COST = AbstractBlockEntityJar.CAPACITY;
-    private static final int JAR_COUNT = RITUAL_ESSENTIA_COST / JAR_COST;
+    private static final int RITUAL_JAR_RANGE = 8;
     private static final int POWER_COOLDOWN = 60;
     private static final int AER_ACTION_COST = 10;
     private static final int AER_WIND_BASE_SIZE_CHARGE_TICKS = 40;
@@ -105,14 +102,6 @@ public final class EssentiaInfusion {
     public static final DeferredHolder<Item, BlockItem> TABLE_ITEM = ITEMS.register("essentia_ritual_table",
         () -> new BlockItem(TABLE.get(), new Item.Properties()));
 
-    // Eight arcane pedestals form the inner ring; sixteen full jars supply 4,000 matching essentia.
-    private static final int[][] PEDESTALS = {
-        {-2, -2}, {-2, 0}, {-2, 2}, {0, -2}, {0, 2}, {2, -2}, {2, 0}, {2, 2}
-    };
-    private static final int[][] JARS = {
-        {0, -4}, {2, -4}, {4, -2}, {4, 0}, {4, 2}, {2, 4}, {0, 4}, {-2, 4},
-        {-4, 2}, {-4, 0}, {-4, -2}, {-2, -4}, {4, -4}, {4, 4}, {-4, 4}, {-4, -4}
-    };
     private static final ConcurrentHashMap<UUID, Long> NEXT_POWER = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<UUID, Long> NEXT_NODE_TAP = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<UUID, Long> AER_WIND_CHARGE_START = new ConcurrentHashMap<>();
@@ -358,38 +347,38 @@ public final class EssentiaInfusion {
             target.displayClientMessage(Component.translatable("weaverlib.essentia.already_imbued"), true);
             return;
         }
-        for (int[] offset : PEDESTALS) {
-            BlockPos pedestalPos = center.offset(offset[0], 0, offset[1]);
-            if (!level.hasChunkAt(pedestalPos) || !(level.getBlockState(pedestalPos).getBlock() instanceof BlockPedestal)) {
-                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_missing_pedestal"), true);
-                return;
-            }
-        }
-
-        List<BlockEntityJar> jars = new ArrayList<>(JAR_COUNT);
-        EssentiaAspect chosen = null;
-        for (int[] offset : JARS) {
-            BlockPos jarPos = center.offset(offset[0], 0, offset[1]);
-            if (!level.hasChunkAt(jarPos) || !level.getBlockState(jarPos).is(TTBlocks.JAR_NORMAL.get())
+        var jarsByAspect = new java.util.EnumMap<EssentiaAspect, List<BlockEntityJar>>(EssentiaAspect.class);
+        var amountByAspect = new java.util.EnumMap<EssentiaAspect, Integer>(EssentiaAspect.class);
+        BlockPos minJarPos = center.offset(-RITUAL_JAR_RANGE, -RITUAL_JAR_RANGE, -RITUAL_JAR_RANGE);
+        BlockPos maxJarPos = center.offset(RITUAL_JAR_RANGE, RITUAL_JAR_RANGE, RITUAL_JAR_RANGE);
+        for (BlockPos jarPos : BlockPos.betweenClosed(minJarPos, maxJarPos)) {
+            if (jarPos.distSqr(center) > RITUAL_JAR_RANGE * RITUAL_JAR_RANGE
+                    || !level.hasChunkAt(jarPos)
+                    || !level.getBlockState(jarPos).is(TTBlocks.JAR_NORMAL.get())
                     || !(level.getBlockEntity(jarPos) instanceof BlockEntityJar jar)
-                    || jar.amount() != JAR_COST || jar.aspectKey() == null) {
-                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
-                return;
-            }
-            EssentiaAspect fromJar = aspectFromKey(jar.aspectKey());
-            if (fromJar == null) {
-                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
-                return;
-            }
-            if (chosen != null && chosen != fromJar) {
-                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_mixed_aspects"), true);
-                return;
-            }
-            chosen = fromJar;
-            jars.add(jar);
+                    || jar.amount() <= 0 || jar.aspectKey() == null) continue;
+            EssentiaAspect jarAspect = aspectFromKey(jar.aspectKey());
+            if (jarAspect == null) continue;
+            jarsByAspect.computeIfAbsent(jarAspect, ignored -> new ArrayList<>()).add(jar);
+            amountByAspect.merge(jarAspect, jar.amount(), Integer::sum);
         }
 
-        if (chosen == null) return;
+        List<EssentiaAspect> viableAspects = amountByAspect.entrySet().stream()
+            .filter(entry -> entry.getValue() >= RITUAL_ESSENTIA_COST)
+            .map(java.util.Map.Entry::getKey).toList();
+        if (viableAspects.size() > 1) {
+            activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_mixed_aspects"), true);
+            return;
+        }
+        if (viableAspects.isEmpty()) {
+            int totalMatchingEssentia = amountByAspect.values().stream().mapToInt(Integer::intValue).sum();
+            activator.displayClientMessage(Component.translatable(totalMatchingEssentia >= RITUAL_ESSENTIA_COST
+                ? "weaverlib.essentia.ritual_mixed_aspects" : "weaverlib.essentia.ritual_need_full_jars"), true);
+            return;
+        }
+
+        EssentiaAspect chosen = viableAspects.getFirst();
+        List<BlockEntityJar> jars = jarsByAspect.get(chosen);
         Holder<IAspect> holder;
         try {
             ResourceKey<IAspect> key = ResourceKey.create(IAspect.REGISTRY_KEY, chosen.thaumaturgeId());
@@ -398,20 +387,37 @@ public final class EssentiaInfusion {
             activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
             return;
         }
+        List<Integer> plannedDrain = new ArrayList<>(jars.size());
+        int remaining = RITUAL_ESSENTIA_COST;
         for (BlockEntityJar jar : jars) {
-            if (jar.extract(holder, JAR_COST, Direction.UP, true) != JAR_COST) {
+            int amount = Math.min(remaining, jar.amount());
+            if (jar.extract(holder, amount, Direction.UP, true) != amount) {
                 activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
                 return;
             }
+            plannedDrain.add(amount);
+            remaining -= amount;
+            if (remaining == 0) break;
         }
-        int drained = 0;
-        for (BlockEntityJar jar : jars) {
-            if (jar.extract(holder, JAR_COST, Direction.UP, false) != JAR_COST) {
-                for (int i = 0; i < drained; i++) jars.get(i).insert(holder, JAR_COST, Direction.UP, false);
+        if (remaining > 0) {
+            activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
+            return;
+        }
+
+        List<Integer> actuallyDrained = new ArrayList<>(plannedDrain.size());
+        for (int i = 0; i < plannedDrain.size(); i++) {
+            int requested = plannedDrain.get(i);
+            int extracted = jars.get(i).extract(holder, requested, Direction.UP, false);
+            actuallyDrained.add(extracted);
+            if (extracted != requested) {
+                for (int rollback = 0; rollback < actuallyDrained.size(); rollback++) {
+                    if (actuallyDrained.get(rollback) > 0) {
+                        jars.get(rollback).insert(holder, actuallyDrained.get(rollback), Direction.UP, false);
+                    }
+                }
                 activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_failed"), true);
                 return;
             }
-            drained++;
         }
 
         target.setData(ASPECT, chosen.ordinal());
@@ -893,7 +899,7 @@ public final class EssentiaInfusion {
             double strength = powerMultiplier(player);
             float yaw = player.getYRot() * ((float)Math.PI / 180.0F);
             Vec3 heading = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
-            Vec3 right = new Vec3(Math.cos(yaw), 0, Math.sin(yaw));
+            Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
             double forwardInput = (state.forward ? 1 : 0) - (state.backward ? 1 : 0);
             double strafeInput = (state.right ? 1 : 0) - (state.left ? 1 : 0);
             Vec3 desired = heading.scale(forwardInput).add(right.scale(strafeInput));
