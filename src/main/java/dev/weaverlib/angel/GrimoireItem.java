@@ -196,6 +196,23 @@ public final class GrimoireItem extends Item {
         return location==null?null:transferToRandomPlayer(bearer,location);
     }
 
+    /** Transfers the single carried Grimoire to a named online player without dropping it into the world. */
+    public static boolean transferToPlayer(ServerPlayer bearer, ServerPlayer recipient) {
+        if (bearer == recipient || !recipient.isAlive() || recipient.isSpectator() || findBook(recipient) != null) return false;
+        BookLocation location = findBook(bearer);
+        if (location == null) return false;
+        ItemStack book = location.cursor() ? bearer.containerMenu.getCarried() : location.inventory().get(location.slot());
+        ItemStack offered = book.copy();
+        recipient.getInventory().add(offered);
+        if (!offered.isEmpty()) return false;
+
+        recipient.getInventory().setChanged();
+        recipient.containerMenu.broadcastChanges();
+        clearBearerBook(bearer, location);
+        bearer.containerMenu.broadcastChanges();
+        return true;
+    }
+
     public static double grace(ItemStack stack){
         return Math.clamp(data(stack).copyTag().getCompound(ROOT).getDouble(GRACE),0,GRACE_CAPACITY);
     }

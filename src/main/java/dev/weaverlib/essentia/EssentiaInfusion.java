@@ -19,6 +19,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -37,6 +38,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -44,10 +46,17 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 /** Server-authoritative primal-aspect infusion, ritual consumption, forms and powers. */
 public final class EssentiaInfusion {
-    public static final int CAPACITY = 1000;
+    public static final int STARTING_RESERVE = 100;
+    public static final int MAX_RESERVE_CAPACITY = 100_000;
+    /** Kept as the initial HUD scale for source compatibility; live HUDs should use maxReserve(player). */
+    public static final int CAPACITY = STARTING_RESERVE;
+    private static final int RITUAL_ESSENTIA_COST = 4000;
     private static final int JAR_COST = AbstractBlockEntityJar.CAPACITY;
-    private static final int JAR_COUNT = 4;
+    private static final int JAR_COUNT = RITUAL_ESSENTIA_COST / JAR_COST;
     private static final int POWER_COOLDOWN = 60;
+    private static final int AER_ACTION_COST = 10;
+    private static final int AER_JUMP_COST = 5;
+    private static final int ESSENTIA_PER_CAPACITY = 10;
 
     private static final DeferredRegister<AttachmentType<?>> DATA =
         DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, WeaverLib.ID);
@@ -57,7 +66,15 @@ public final class EssentiaInfusion {
             .sync(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> RESERVE = DATA.register(
         "essentia_reserve", () -> AttachmentType.builder(() -> 0)
-            .serialize(Codec.intRange(0, CAPACITY)).copyOnDeath()
+            .serialize(Codec.intRange(0, MAX_RESERVE_CAPACITY)).copyOnDeath()
+            .sync(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> MAX_RESERVE = DATA.register(
+        "essentia_max_reserve", () -> AttachmentType.builder(() -> STARTING_RESERVE)
+            .serialize(Codec.intRange(STARTING_RESERVE, MAX_RESERVE_CAPACITY)).copyOnDeath()
+            .sync(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    private static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> NODE_NURTURING = DATA.register(
+        "essentia_node_nurturing", () -> AttachmentType.builder(() -> 0)
+            .serialize(Codec.intRange(0, ESSENTIA_PER_CAPACITY - 1)).copyOnDeath()
             .sync(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> ACTIVE = DATA.register(
         "essentia_form_active", () -> AttachmentType.builder(() -> false)
@@ -70,13 +87,17 @@ public final class EssentiaInfusion {
     public static final DeferredHolder<Item, BlockItem> TABLE_ITEM = ITEMS.register("essentia_ritual_table",
         () -> new BlockItem(TABLE.get(), new Item.Properties()));
 
-    // Eight arcane pedestals form the inner ring; four full jars sit at the cardinal points outside it.
+    // Eight arcane pedestals form the inner ring; sixteen full jars supply 4,000 matching essentia.
     private static final int[][] PEDESTALS = {
         {-2, -2}, {-2, 0}, {-2, 2}, {0, -2}, {0, 2}, {2, -2}, {2, 0}, {2, 2}
     };
-    private static final int[][] JARS = {{0, -3}, {3, 0}, {0, 3}, {-3, 0}};
+    private static final int[][] JARS = {
+        {0, -4}, {2, -4}, {4, -2}, {4, 0}, {4, 2}, {2, 4}, {0, 4}, {-2, 4},
+        {-4, 2}, {-4, 0}, {-4, -2}, {-2, -4}, {4, -4}, {4, 4}, {-4, 4}, {-4, -4}
+    };
     private static final ConcurrentHashMap<UUID, Long> NEXT_POWER = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<UUID, Long> NEXT_NODE_TAP = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<UUID, Long> NEXT_AER_JUMP = new ConcurrentHashMap<>();
 
     private EssentiaInfusion() {}
 
@@ -86,6 +107,7 @@ public final class EssentiaInfusion {
         ITEMS.register(bus);
         bus.addListener(EssentiaInfusion::creativeTab);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::tick);
+        NeoForge.EVENT_BUS.addListener(EssentiaInfusion::jump);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::logout);
     }
 
@@ -94,7 +116,18 @@ public final class EssentiaInfusion {
     }
 
     public static int reserve(Player player) {
-        return Math.clamp(player.getExistingData(RESERVE).orElse(0), 0, CAPACITY);
+        return Math.clamp(player.getExistingData(RESERVE).orElse(0), 0, maxReserve(player));
+    }
+
+    public static int maxReserve(Player player) {
+        if (aspect(player) == EssentiaAspect.NONE) return 0;
+        // Save-compatible default for players imbued before this capacity attachment existed.
+        return Math.clamp(player.getExistingData(MAX_RESERVE).orElse(STARTING_RESERVE),
+            STARTING_RESERVE, MAX_RESERVE_CAPACITY);
+    }
+
+    public static int nodeNurturingProgress(Player player) {
+        return player.getExistingData(NODE_NURTURING).orElse(0);
     }
 
     public static boolean active(Player player) {
@@ -109,17 +142,30 @@ public final class EssentiaInfusion {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(TABLE_ITEM.get());
     }
 
-    public static void performRitual(ServerPlayer player, BlockPos center) {
-        Level level = player.level();
-        if (dev.weaverlib.angel.Angels.rank(player) > 0) {
-            level.explode(null, player.getX(), player.getY(), player.getZ(), 14.0F, Level.ExplosionInteraction.BLOCK);
-            player.displayClientMessage(Component.translatable("weaverlib.essentia.angel_ritual_failure"), false);
+    public static ServerPlayer sleeperAt(Level level, BlockPos center) {
+        AABB area = new AABB(center).inflate(1.5, 1.5, 1.5);
+        return level.getEntitiesOfClass(ServerPlayer.class, area, player -> player.isSleeping()
+            && player.getSleepingPos().map(center::equals).orElse(false)).stream().findFirst().orElse(null);
+    }
+
+    public static void performRitual(ServerPlayer activator, ServerPlayer target, BlockPos center) {
+        if (activator == target || target.level() != activator.level() || !target.isSleeping()
+                || target.getSleepingPos().filter(center::equals).isEmpty()) return;
+        Level level = target.level();
+        if (dev.weaverlib.angel.Angels.rank(target) > 0) {
+            target.stopSleeping();
+            level.explode(null, target.getX(), target.getY(), target.getZ(), 14.0F, Level.ExplosionInteraction.BLOCK);
+            target.displayClientMessage(Component.translatable("weaverlib.essentia.angel_ritual_failure"), false);
+            return;
+        }
+        if (hasImbuement(target)) {
+            target.displayClientMessage(Component.translatable("weaverlib.essentia.already_imbued"), true);
             return;
         }
         for (int[] offset : PEDESTALS) {
             BlockPos pedestalPos = center.offset(offset[0], 0, offset[1]);
             if (!level.hasChunkAt(pedestalPos) || !(level.getBlockState(pedestalPos).getBlock() instanceof BlockPedestal)) {
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_missing_pedestal"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_missing_pedestal"), true);
                 return;
             }
         }
@@ -131,16 +177,16 @@ public final class EssentiaInfusion {
             if (!level.hasChunkAt(jarPos) || !level.getBlockState(jarPos).is(TTBlocks.JAR_NORMAL.get())
                     || !(level.getBlockEntity(jarPos) instanceof BlockEntityJar jar)
                     || jar.amount() != JAR_COST || jar.aspectKey() == null) {
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
                 return;
             }
             EssentiaAspect fromJar = aspectFromKey(jar.aspectKey());
             if (fromJar == null) {
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
                 return;
             }
             if (chosen != null && chosen != fromJar) {
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_mixed_aspects"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_mixed_aspects"), true);
                 return;
             }
             chosen = fromJar;
@@ -153,12 +199,12 @@ public final class EssentiaInfusion {
             ResourceKey<IAspect> key = ResourceKey.create(IAspect.REGISTRY_KEY, chosen.thaumaturgeId());
             holder = level.registryAccess().registryOrThrow(IAspect.REGISTRY_KEY).getHolderOrThrow(key);
         } catch (IllegalStateException | IllegalArgumentException missingAspect) {
-            player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
+            activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_invalid_aspect"), true);
             return;
         }
         for (BlockEntityJar jar : jars) {
             if (jar.extract(holder, JAR_COST, Direction.UP, true) != JAR_COST) {
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_need_full_jars"), true);
                 return;
             }
         }
@@ -166,20 +212,25 @@ public final class EssentiaInfusion {
         for (BlockEntityJar jar : jars) {
             if (jar.extract(holder, JAR_COST, Direction.UP, false) != JAR_COST) {
                 for (int i = 0; i < drained; i++) jars.get(i).insert(holder, JAR_COST, Direction.UP, false);
-                player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_failed"), true);
+                activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_failed"), true);
                 return;
             }
             drained++;
         }
 
-        player.setData(ASPECT, chosen.ordinal());
-        player.setData(RESERVE, CAPACITY);
-        player.setData(ACTIVE, false);
-        NEXT_POWER.remove(player.getUUID());
-        dev.weaverlib.spell.EternalSpells.clearWoven(player);
-        dev.weaverlib.spell.ChannelSpells.clearWoven(player);
-        player.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_complete",
+        target.setData(ASPECT, chosen.ordinal());
+        target.setData(MAX_RESERVE, STARTING_RESERVE);
+        target.setData(RESERVE, STARTING_RESERVE);
+        target.setData(NODE_NURTURING, 0);
+        target.setData(ACTIVE, false);
+        NEXT_POWER.remove(target.getUUID());
+        dev.weaverlib.spell.EternalSpells.clearWoven(target);
+        dev.weaverlib.spell.ChannelSpells.clearWoven(target);
+        target.stopSleeping();
+        target.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_complete",
             Component.translatable("weaverlib.essentia.aspect." + chosen.id())), false);
+        activator.displayClientMessage(Component.translatable("weaverlib.essentia.ritual_assisted",
+            target.getDisplayName(), Component.translatable("weaverlib.essentia.aspect." + chosen.id())), false);
         level.playSound(null, center, net.minecraft.sounds.SoundEvents.ENCHANTMENT_TABLE_USE,
             net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 0.8F + level.random.nextFloat() * 0.4F);
     }
@@ -196,7 +247,139 @@ public final class EssentiaInfusion {
             toggle(player);
         } else if (action.action() == EssentiaFormAction.POWER) {
             castPower(player);
+        } else {
+            castAerAction(player, action.action());
         }
+    }
+
+    private static void castAerAction(ServerPlayer player, int action) {
+        if (aspect(player) != EssentiaAspect.AER || !active(player) || !player.getMainHandItem().isEmpty()) return;
+        double strength = powerMultiplier(player);
+        if (action == EssentiaFormAction.AER_JUMP) {
+            long now = player.serverLevel().getGameTime();
+            if (player.onGround() || player.onClimbable() || NEXT_AER_JUMP.getOrDefault(player.getUUID(), 0L) > now) return;
+            if (!spend(player, AER_JUMP_COST)) return;
+            NEXT_AER_JUMP.put(player.getUUID(), now + 2);
+            Vec3 look = player.getLookAngle().multiply(1, 0, 1).normalize();
+            Vec3 velocity = player.getDeltaMovement();
+            player.setDeltaMovement(velocity.x + look.x * 0.18 * strength,
+                Math.max(0.62 * strength, velocity.y), velocity.z + look.z * 0.18 * strength);
+            player.hurtMarked = true;
+            player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL,
+                player.getX(), player.getY(), player.getZ(), 1, 0, 0, 0, 0);
+            return;
+        }
+        if (action < EssentiaFormAction.AER_BLOCK_BURST || action > EssentiaFormAction.AER_REPULSE
+                || NEXT_POWER.getOrDefault(player.getUUID(), 0L) > player.serverLevel().getGameTime()) return;
+        if (action == EssentiaFormAction.AER_BLOCK_BURST) {
+            var hit = player.pick(player.blockInteractionRange(), 1.0F, false);
+            if (!(hit instanceof net.minecraft.world.phys.BlockHitResult blockHit)
+                    || blockHit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return;
+        }
+        if (!spend(player, AER_ACTION_COST)) return;
+        NEXT_POWER.put(player.getUUID(), player.serverLevel().getGameTime() + 10);
+        switch (action) {
+            case EssentiaFormAction.AER_BLOCK_BURST -> aerBlockBurst(player);
+            case EssentiaFormAction.AER_AIR_PUSH -> aerAirPush(player);
+            case EssentiaFormAction.AER_WIND_BLADE -> aerWindBlade(player);
+            case EssentiaFormAction.AER_REPULSE -> aerRepulse(player);
+            default -> { }
+        }
+    }
+
+    private static boolean spend(ServerPlayer player, int amount) {
+        if (reserve(player) < amount) {
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.not_enough"), true);
+            return false;
+        }
+        player.setData(RESERVE, reserve(player) - amount);
+        if (reserve(player) == 0) deplete(player);
+        return true;
+    }
+
+    /** Capacity growth also strengthens the imbued's elemental powers, up to three times their base strength. */
+    private static double powerMultiplier(Player player) {
+        return 1.0 + Math.min(2.0, Math.max(0, maxReserve(player) - STARTING_RESERVE) / 900.0);
+    }
+
+    private static void aerBlockBurst(ServerPlayer player) {
+        var hit = player.pick(player.blockInteractionRange(), 1.0F, false);
+        Vec3 center = hit.getLocation();
+        double strength = powerMultiplier(player);
+        for (Entity entity : player.serverLevel().getEntities(player,
+                AABB.ofSize(center, 7 * strength, 7 * strength, 7 * strength), Entity::isPushable)) {
+            Vec3 away = entity.position().subtract(center);
+            double distance = Math.max(0.5, away.length());
+            Vec3 impulse = away.normalize().scale(Math.max(0.15, (3.2 * strength - distance) * 0.55))
+                .add(0, 0.28 * strength, 0);
+            entity.setDeltaMovement(entity.getDeltaMovement().add(impulse));
+            entity.hasImpulse = true;
+            if (entity instanceof LivingEntity living) living.hurtMarked = true;
+        }
+        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
+            center.x, center.y, center.z, 1, 0, 0, 0, 0);
+        player.serverLevel().playSound(null, BlockPos.containing(center),
+            net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value(), net.minecraft.sounds.SoundSource.PLAYERS, 0.8F, 1.7F);
+    }
+
+    private static void aerAirPush(ServerPlayer player) {
+        Vec3 look = player.getLookAngle().normalize();
+        double strength = powerMultiplier(player);
+        for (LivingEntity target : targetsAhead(player, 12 * strength, 1.8 * strength)) {
+            target.push(look.x * 1.6 * strength, 0.22 * strength, look.z * 1.6 * strength);
+            target.hurtMarked = true;
+        }
+        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
+            player.getX() + look.x, player.getEyeY() - 0.2, player.getZ() + look.z, 10, 0.25, 0.2, 0.25, 0.02);
+    }
+
+    private static void aerWindBlade(ServerPlayer player) {
+        double strength = powerMultiplier(player);
+        for (LivingEntity target : targetsAhead(player, 18 * strength, 1.0 * strength)) {
+            // A single hit calculated against half armor avoids hurt-time suppressing a second damage event.
+            float toughness = (float) target.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS);
+            float adjustedDamage = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(
+                target, (float)(8.0 * strength), player.damageSources().magic(), target.getArmorValue() * 0.5F, toughness);
+            target.hurt(player.damageSources().magic(), adjustedDamage);
+            Vec3 look = player.getLookAngle().normalize();
+            target.push(look.x * 0.85 * strength, 0.12 * strength, look.z * 0.85 * strength);
+            target.hurtMarked = true;
+        }
+        Vec3 look = player.getLookAngle().normalize();
+        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
+            player.getX() + look.x * 2, player.getEyeY(), player.getZ() + look.z * 2,
+            16, 0.18, 0.18, 0.18, 0.03);
+    }
+
+    private static void aerRepulse(ServerPlayer player) {
+        double strength = powerMultiplier(player);
+        AABB area = player.getBoundingBox().inflate(6.0 * strength);
+        for (Entity entity : player.serverLevel().getEntities(player, area, Entity::isPushable)) {
+            Vec3 away = entity.position().subtract(player.position());
+            double distance = Math.max(0.5, away.length());
+            double impulseStrength = Math.max(0.25, 1.8 * strength * (1.0 - distance / (8.0 * strength)));
+            Vec3 impulse = away.normalize().scale(impulseStrength).add(0, 0.35 * strength, 0);
+            entity.setDeltaMovement(entity.getDeltaMovement().add(impulse));
+            entity.hasImpulse = true;
+            if (entity instanceof LivingEntity living) living.hurtMarked = true;
+        }
+        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL,
+            player.getX(), player.getY() + 0.5, player.getZ(), 8, 2.5, 0.5, 2.5, 0.1);
+    }
+
+    private static void jump(LivingEvent.LivingJumpEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !player.isSprinting()
+                || aspect(player) != EssentiaAspect.AER || !active(player) || !player.getMainHandItem().isEmpty()
+                || reserve(player) < AER_JUMP_COST) return;
+        if (!spend(player, AER_JUMP_COST)) return;
+        Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
+        Vec3 velocity = player.getDeltaMovement();
+        double strength = powerMultiplier(player);
+        player.setDeltaMovement(velocity.add(forward.scale(0.75 * strength)).add(0, 0.12 * strength, 0));
+        player.hurtMarked = true;
+        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
+            player.getX() - forward.x * 0.45, player.getY() + 0.15, player.getZ() - forward.z * 0.45,
+            8, 0.35, 0.15, 0.35, 0.04);
     }
 
     private static void toggle(ServerPlayer player) {
@@ -252,13 +435,18 @@ public final class EssentiaInfusion {
         player.setData(RESERVE, 0);
         player.setData(ACTIVE, false);
         player.setData(ASPECT, EssentiaAspect.NONE.ordinal());
+        player.setData(MAX_RESERVE, STARTING_RESERVE);
+        player.setData(NODE_NURTURING, 0);
         NEXT_POWER.remove(player.getUUID());
+        NEXT_AER_JUMP.remove(player.getUUID());
         player.displayClientMessage(Component.translatable("weaverlib.essentia.depleted"), true);
     }
 
-    /** One wand-style node tap: one matching point, or two points of any other aspect. */
-    public static void drainNode(ServerPlayer player, BlockPos pos) {
-        if (!hasImbuement(player) || !player.getMainHandItem().isEmpty() || reserve(player) >= CAPACITY
+    /** Normal taps recharge reserve; sneaking taps feed the inner node and grow its capacity. */
+    public static void drainNode(ServerPlayer player, BlockPos pos, boolean nurture) {
+        if (!hasImbuement(player) || !player.getMainHandItem().isEmpty()
+                || nurture && maxReserve(player) >= MAX_RESERVE_CAPACITY
+                || !nurture && reserve(player) >= maxReserve(player)
                 || !player.serverLevel().hasChunkAt(pos)
                 || !(player.serverLevel().getBlockEntity(pos) instanceof BlockEntityNode node)) return;
         long now = player.serverLevel().getGameTime();
@@ -272,7 +460,7 @@ public final class EssentiaInfusion {
         Holder<IAspect> matching = player.registryAccess().registryOrThrow(IAspect.REGISTRY_KEY)
             .getHolderOrThrow(infusedKey);
         if (node.amountOf(matching) > 0 && node.drain(matching, 1)) {
-            player.setData(RESERVE, reserve(player) + 1);
+            receiveNodeEssentia(player, nurture);
             NEXT_NODE_TAP.put(player.getUUID(), now + 5);
             return;
         }
@@ -280,10 +468,26 @@ public final class EssentiaInfusion {
             if (stored.amount() < 2 || stored.aspect().unwrapKey().map(ResourceKey::location)
                     .filter(infusedKey.location()::equals).isPresent()) continue;
             if (node.drain(stored.aspect(), 2)) {
-                player.setData(RESERVE, reserve(player) + 1);
+                receiveNodeEssentia(player, nurture);
                 NEXT_NODE_TAP.put(player.getUUID(), now + 5);
                 return;
             }
+        }
+    }
+
+    private static void receiveNodeEssentia(ServerPlayer player, boolean nurture) {
+        if (!nurture) {
+            player.setData(RESERVE, Math.min(maxReserve(player), reserve(player) + 1));
+            return;
+        }
+        int progress = player.getExistingData(NODE_NURTURING).orElse(0) + 1;
+        if (progress >= ESSENTIA_PER_CAPACITY) {
+            int newCapacity = Math.min(MAX_RESERVE_CAPACITY, maxReserve(player) + 1);
+            player.setData(MAX_RESERVE, newCapacity);
+            player.setData(NODE_NURTURING, 0);
+            player.displayClientMessage(Component.translatable("weaverlib.essentia.node_grown", newCapacity), true);
+        } else {
+            player.setData(NODE_NURTURING, progress);
         }
     }
 
@@ -315,7 +519,8 @@ public final class EssentiaInfusion {
     }
 
     private static void airBurst(ServerPlayer player) {
-        Vec3 velocity = player.getLookAngle().scale(1.2).add(0, 0.55, 0);
+        double strength = powerMultiplier(player);
+        Vec3 velocity = player.getLookAngle().scale(1.2 * strength).add(0, 0.55 * strength, 0);
         player.setDeltaMovement(player.getDeltaMovement().add(velocity));
         player.hurtMarked = true;
         player.serverLevel().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.ELYTRA_FLYING,
@@ -391,5 +596,6 @@ public final class EssentiaInfusion {
     private static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         NEXT_POWER.remove(event.getEntity().getUUID());
         NEXT_NODE_TAP.remove(event.getEntity().getUUID());
+        NEXT_AER_JUMP.remove(event.getEntity().getUUID());
     }
 }

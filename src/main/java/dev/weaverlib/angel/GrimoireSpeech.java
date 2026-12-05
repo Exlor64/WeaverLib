@@ -113,8 +113,16 @@ final class GrimoireSpeech {
                     }
                     return transfer(context.getSource(),bearers.getFirst());
                 })
+                .then(Commands.literal("to")
+                    .then(Commands.argument("recipient",EntityArgument.player())
+                        .executes(context->transferToUniqueHolder(context.getSource(),
+                            EntityArgument.getPlayer(context,"recipient")))))
                 .then(Commands.argument("holder",EntityArgument.player())
-                    .executes(context->transfer(context.getSource(),EntityArgument.getPlayer(context,"holder"))))));
+                    .executes(context->transfer(context.getSource(),EntityArgument.getPlayer(context,"holder")))
+                    .then(Commands.argument("recipient",EntityArgument.player())
+                        .executes(context->transfer(context.getSource(),
+                            EntityArgument.getPlayer(context,"holder"),
+                            EntityArgument.getPlayer(context,"recipient")))))));
     }
 
     private static int transfer(net.minecraft.commands.CommandSourceStack source,ServerPlayer bearer){
@@ -130,5 +138,41 @@ final class GrimoireSpeech {
         source.sendSuccess(()->Component.literal("The Grimoire left "+bearer.getGameProfile().getName()
             +" and chose "+recipient.getGameProfile().getName()+"."),false);
         return 1;
+    }
+
+    private static int transfer(net.minecraft.commands.CommandSourceStack source,ServerPlayer bearer,ServerPlayer recipient){
+        if(bearer==recipient){
+            source.sendFailure(Component.literal("The Grimoire is already with that player."));
+            return 0;
+        }
+        if(!GrimoireItem.hasGrimoire(bearer)){
+            source.sendFailure(Component.literal(bearer.getGameProfile().getName()+" is not carrying the Grimoire."));
+            return 0;
+        }
+        if(GrimoireItem.hasGrimoire(recipient)){
+            source.sendFailure(Component.literal(recipient.getGameProfile().getName()+" already has a Grimoire."));
+            return 0;
+        }
+        if(!GrimoireItem.transferToPlayer(bearer,recipient)){
+            source.sendFailure(Component.literal("Could not transfer the Grimoire. Make sure the recipient has inventory space."));
+            return 0;
+        }
+        source.sendSuccess(()->Component.literal("Transferred the Grimoire from "+bearer.getGameProfile().getName()
+            +" to "+recipient.getGameProfile().getName()+"."),false);
+        return 1;
+    }
+
+    private static int transferToUniqueHolder(net.minecraft.commands.CommandSourceStack source,ServerPlayer recipient){
+        List<ServerPlayer> bearers=source.getServer().getPlayerList().getPlayers()
+            .stream().filter(GrimoireItem::hasGrimoire).toList();
+        if(bearers.isEmpty()){
+            source.sendFailure(Component.literal("No online player is carrying the Grimoire."));
+            return 0;
+        }
+        if(bearers.size()!=1){
+            source.sendFailure(Component.literal("Multiple players carry a Grimoire. Specify the holder with /weavergrimoire transfer <holder> <recipient>."));
+            return 0;
+        }
+        return transfer(source,bearers.getFirst(),recipient);
     }
 }

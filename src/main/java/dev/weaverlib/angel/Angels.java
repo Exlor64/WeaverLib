@@ -64,9 +64,9 @@ public final class Angels {
     private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
         DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, WeaverLib.ID);
 
-    public record View(int rank, int energy, boolean active, boolean fast, boolean defending, int wing, long swing,
+    public record View(int rank, int energy, int capacity, boolean active, boolean fast, boolean defending, int wing, long swing,
                        long spin) {
-        public static final View HUMAN = new View(0, 0, false, false, false, 0, 0, 0);
+        public static final View HUMAN = new View(0, 0, 0, false, false, false, 0, 0, 0);
     }
 
     public record Formation(long started, boolean dim) {
@@ -90,10 +90,11 @@ public final class Angels {
 
     private static final StreamCodec<io.netty.buffer.ByteBuf, View> CODEC = StreamCodec.composite(
         ByteBufCodecs.VAR_INT, View::rank, ByteBufCodecs.VAR_INT, View::energy,
+        ByteBufCodecs.VAR_INT, View::capacity,
         ByteBufCodecs.VAR_INT, v -> (v.active() ? 1 : 0) | (v.fast() ? 2 : 0) | (v.defending() ? 4 : 0),
         ByteBufCodecs.VAR_INT, View::wing, ByteBufCodecs.VAR_LONG, View::swing, ByteBufCodecs.VAR_LONG, View::spin,
-        (rank, energy, flags, wing, swing, spin) ->
-            new View(rank, energy, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, wing, swing, spin));
+        (rank, energy, capacity, flags, wing, swing, spin) ->
+            new View(rank, energy, capacity, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, wing, swing, spin));
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<View>> VIEW =
         ATTACHMENTS.register("angel_view", () -> AttachmentType.builder(() -> View.HUMAN).sync(CODEC).build());
     private static final DeferredHolder<AttachmentType<?>, AttachmentType<Session>> SESSION =
@@ -225,16 +226,29 @@ public final class Angels {
     }
 
     public static int rank(ServerPlayer player) {
+        int naturalRank = naturalRank(player);
+        return dev.weaverlib.compat.NeoVitaeCompatibility.graceRank(player, naturalRank,
+            graceCapacity(player));
+    }
+
+    public static int naturalRank(ServerPlayer player) {
         return Math.clamp(data(player).getInt("Rank"), 0, 3);
+    }
+
+    /** Current Grace maximum after equipment and temporary Anima penalties. */
+    public static double graceCapacity(ServerPlayer player) {
+        int naturalRank = naturalRank(player);
+        return dev.weaverlib.compat.NeoVitaeCompatibility.graceCapacity(player,
+            AngelEnergy.capacity(naturalRank));
     }
 
     static double energy(ServerPlayer player) {
         double value = data(player).getDouble("Energy");
-        return Double.isFinite(value) ? Math.clamp(value, 0, AngelEnergy.capacity(rank(player))) : 0;
+        return Double.isFinite(value) ? Math.clamp(value, 0, graceCapacity(player)) : 0;
     }
 
     static void setEnergy(ServerPlayer player, double energy) {
-        data(player).putDouble("Energy", Math.clamp(energy, 0, AngelEnergy.capacity(rank(player))));
+        data(player).putDouble("Energy", Math.clamp(energy, 0, graceCapacity(player)));
     }
 
     public static boolean awaken(ServerPlayer player) {
@@ -678,6 +692,8 @@ public final class Angels {
         var s = player.getExistingData(SESSION).orElse(null);
         boolean formActive=s!=null && s.active;
         AngelItems.regenerate(player,formActive,sun(player),CelestialSpells.rechargeBonus(player));
+        // Equipment and Anima penalties remove reserve immediately; expiry restores only the cap, not spent Grace.
+        setEnergy(player, energy(player));
         if (s == null || !s.active) {
             if(s!=null && s.level!=null) {
                 if(!AngelicCasting.ready(player) || s.level!=player.serverLevel())revert(player);
@@ -946,7 +962,8 @@ public final class Angels {
         boolean blocked=PaladinRestrictions.blocked(player);
         boolean active = !blocked && s != null && s.active;
         long now = player.serverLevel().getGameTime();
-        View next = new View(blocked?0:rank(player), blocked?0:(int) Math.round(energy(player) * 100), active,
+        View next = new View(blocked?0:rank(player), blocked?0:(int) Math.round(energy(player) * 100),
+            blocked?0:(int)Math.round(graceCapacity(player)*100), active,
             active && s.fast, active && s.defendUntil >= now && now >= s.shieldDisabledUntil,
             s == null ? 0 : s.wing, s == null ? 0 : s.swing, active ? s.dash.until() : 0);
         if (!next.equals(view(player))) player.setData(VIEW, next);
@@ -1000,7 +1017,7 @@ public final class Angels {
     private static int setStage(ServerPlayer player, int stage) {
         if(!PaladinRestrictions.allow(player,true))return 0;
         var saved = data(player);
-        int previous = rank(player);
+        int previous = Math.clamp(saved.getInt("Rank"), 0, 3);
         double reserve = energy(player);
         if (!saved.contains("StageOverride")) saved.putInt("StageSavedRank", previous);
         saved.putInt("StageOverride", stage);

@@ -50,20 +50,20 @@ public final class AngelItems {
     static void regenerate(ServerPlayer p,boolean transformed,boolean sunlight,double tear){
         if(Angels.rank(p)==0 || !p.isAlive() || p.isSpectator() || dev.weaverlib.PaladinRestrictions.blocked(p))return;
         ItemStack amulet=amulet(p);boolean has=!amulet.isEmpty();
-        double capacity=DivineItemRules.amuletCapacity(AngelEnergy.capacity(Angels.rank(p)));
+        double capacity=DivineItemRules.amuletCapacity(AngelEnergy.capacity(Angels.naturalRank(p)));
         if(has){var tag=amulet.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();if(tag.getDouble(CAPACITY)!=capacity)setStored(amulet,stored(amulet),capacity);}
         boolean fullSun=transformed && (sunlight || tear>0);
         // Human guise retains its normal lack of solar regeneration. The amulet grants shade regeneration.
         double gain=fullSun?DivineItemRules.regeneration(AngelEnergy.sunlightPerSecond(Angels.rank(p))*(1+tear),halo(p),true,has)/20
             :!sunlight && has?DivineItemRules.regeneration(AngelEnergy.sunlightPerSecond(Angels.rank(p)),halo(p),false,true)/20:0;
         if(gain<=0)return;
-        double before=Angels.energy(p),room=AngelEnergy.capacity(Angels.rank(p))-before,personal=Math.min(room,gain);
+        double before=Angels.energy(p),room=Angels.graceCapacity(p)-before,personal=Math.min(room,gain);
         if(personal>0)Angels.setEnergy(p,before+personal);
         if(has && gain>personal && stored(amulet)<capacity)setStored(amulet,stored(amulet)+gain-personal,capacity);
     }
     static List<AngelPayment.Store> fuel(ServerPlayer p,double conversion){
         var stores=new ArrayList<AngelPayment.Store>();var amulet=amulet(p);
-        if(!amulet.isEmpty() && Angels.rank(p)>0){double capacity=DivineItemRules.amuletCapacity(AngelEnergy.capacity(Angels.rank(p)));double initial=Math.min(stored(amulet),capacity);
+        if(!amulet.isEmpty() && Angels.rank(p)>0){double capacity=DivineItemRules.amuletCapacity(AngelEnergy.capacity(Angels.naturalRank(p)));double initial=Math.min(stored(amulet),capacity);
             stores.add(new AngelPayment.Store(){double staged;public double available(){return initial*conversion;}public boolean stage(double amount){staged=amount/conversion;return staged<=initial+1e-9;}public void commit(){setStored(amulet,initial-staged,capacity);}});
         }
         return stores;

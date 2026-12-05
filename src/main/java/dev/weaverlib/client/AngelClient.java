@@ -3,7 +3,6 @@ package dev.weaverlib.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.weaverlib.angel.AngelAction;
 import dev.weaverlib.angel.AngelBurst;
-import dev.weaverlib.angel.AngelEnergy;
 import dev.weaverlib.angel.AngelHudConfig;
 import dev.weaverlib.angel.PyraCharge;
 import dev.weaverlib.angel.Angels;
@@ -253,12 +252,13 @@ final class AngelClient {
         var view = Angels.view(client.player);
         if (view.rank() == 0) return;
         var graphics = e.getGuiGraphics();
-        int capacity = (int) AngelEnergy.capacity(view.rank());
+        int capacity = Math.max(1, view.capacity());
         String mode = !view.active() ? "human" : Angels.retribution(client.player)
             ? view.fast() ? "retribution_fast" : "retribution" : Angels.inferno(client.player)
             ? view.fast() ? "pyra_fast" : "pyra" : view.fast() ? "fast" : "angel";
         var text = Component.translatable("weaverlib.angel.hud." + mode,
-            String.format(java.util.Locale.ROOT, "%.1f", view.energy() / 100.0), capacity);
+            String.format(java.util.Locale.ROOT, "%.1f", view.energy() / 100.0),
+            String.format(java.util.Locale.ROOT, "%.1f", capacity / 100.0));
         int width = Math.max(90, client.font.width(text));
         var charge = Angels.charge(client.player);
         boolean showCharge = Angels.inferno(client.player) && charge.active();

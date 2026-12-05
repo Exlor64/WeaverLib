@@ -214,7 +214,7 @@ public final class WeaverLib {
         registrar.playToServer(dev.weaverlib.essentia.EssentiaNodeTap.TYPE,
             dev.weaverlib.essentia.EssentiaNodeTap.CODEC, (action, context) -> {
                 if (context.player() instanceof ServerPlayer player) {
-                    dev.weaverlib.essentia.EssentiaInfusion.drainNode(player, action.pos());
+                    dev.weaverlib.essentia.EssentiaInfusion.drainNode(player, action.pos(), player.isShiftKeyDown());
                 }
             });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());

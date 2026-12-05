@@ -30,6 +30,9 @@ public final class NeoVitaeCompatibility {
     private static final String SPENT_REMAINDER = "weaverlib.neovitae_spent_remainder";
     private static final String ANIMA_PENALTY = "weaverlib.neovitae_complexity_penalty";
     private static final String ANIMA_EXPIRY = "weaverlib.neovitae_complexity_expiry";
+    private static final String ANIMA_GRACE_PENALTY = "weaverlib.neovitae_grace_penalty";
+    private static final String ANIMA_GRACE_EXPIRY = "weaverlib.neovitae_grace_expiry";
+    private static final int MAX_GRACE_PENALTY_POINTS = 400; // 0.25% per point, capped at 100%.
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final EquipmentSlot[] COUNTED_SLOTS = {
         EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
@@ -85,6 +88,31 @@ public final class NeoVitaeCompatibility {
         return ModList.get().isLoaded(MOD_ID) ? currentAnimaPenalty(player) : 0;
     }
 
+    /** Applies a flat 20% Grace-capacity loss per equipped Neo Vitae item and 0.25% per 100 Anima spent. */
+    public static double graceCapacity(ServerPlayer player, double baseCapacity) {
+        if (!ModList.get().isLoaded(MOD_ID) || baseCapacity <= 0) return Math.max(0, baseCapacity);
+        double reduction = countEquippedItems(player) * 0.20
+            + activeAnimaGracePenalty(player) * 0.0025;
+        return baseCapacity * Math.max(0, 1.0 - Math.min(1.0, reduction));
+    }
+
+    /** Temporarily demotes a rank when its penalized Grace reserve no longer supports that tier. */
+    public static int graceRank(ServerPlayer player, int naturalRank, double penalizedCapacity) {
+        if (!ModList.get().isLoaded(MOD_ID) || naturalRank <= 0) return naturalRank;
+        if (penalizedCapacity <= 0) return 0;
+        int effectiveRank = naturalRank;
+        while (effectiveRank > 1 && penalizedCapacity < dev.weaverlib.angel.AngelEnergy.capacity(effectiveRank)) {
+            effectiveRank--;
+        }
+        return effectiveRank;
+    }
+
+    public static int activeAnimaGracePenalty(ServerPlayer player) {
+        if (!ModList.get().isLoaded(MOD_ID)) return 0;
+        var server = player.getServer();
+        return server == null ? 0 : activeAnimaGracePenalty(player, server.overworld().getGameTime());
+    }
+
     public static long animaPenaltyTicksRemaining(ServerPlayer player) {
         if (!ModList.get().isLoaded(MOD_ID) || activeAnimaPenalty(player) == 0) return 0;
         var server=player.getServer();
@@ -117,16 +145,20 @@ public final class NeoVitaeCompatibility {
 
         var data = player.getPersistentData();
         long totalSpent = (long) data.getInt(SPENT_REMAINDER) + actualAmount;
-        int addedPenalty = (int) Math.min(75, totalSpent / 100);
+        int addedPoints = (int) Math.min(Integer.MAX_VALUE, totalSpent / 100);
         data.putInt(SPENT_REMAINDER, (int) (totalSpent % 100));
-        if (addedPenalty == 0) {
+        if (addedPoints == 0) {
             return;
         }
 
         long now = server.overworld().getGameTime();
         int currentPenalty = activeAnimaPenalty(player, now);
-        data.putInt(ANIMA_PENALTY, Math.min(75, currentPenalty + addedPenalty));
+        data.putInt(ANIMA_PENALTY, (int) Math.min(75L, (long) currentPenalty + addedPoints));
         data.putLong(ANIMA_EXPIRY, now + ANIMA_PENALTY_TICKS);
+        int currentGracePenalty = activeAnimaGracePenalty(player, now);
+        data.putInt(ANIMA_GRACE_PENALTY,
+            (int) Math.min(MAX_GRACE_PENALTY_POINTS, (long) currentGracePenalty + addedPoints));
+        data.putLong(ANIMA_GRACE_EXPIRY, now + ANIMA_PENALTY_TICKS);
     }
 
     private static int currentAnimaPenalty(ServerPlayer player) {
@@ -148,6 +180,18 @@ public final class NeoVitaeCompatibility {
         return penalty;
     }
 
+    private static int activeAnimaGracePenalty(ServerPlayer player, long now) {
+        var data = player.getPersistentData();
+        int penalty = data.getInt(ANIMA_GRACE_PENALTY);
+        if (penalty <= 0) return 0;
+        if (now >= data.getLong(ANIMA_GRACE_EXPIRY)) {
+            data.remove(ANIMA_GRACE_PENALTY);
+            data.remove(ANIMA_GRACE_EXPIRY);
+            return 0;
+        }
+        return penalty;
+    }
+
     private static void copyOnClone(PlayerEvent.Clone event) {
         Player original = event.getOriginal();
         Player replacement = event.getEntity();
@@ -156,6 +200,8 @@ public final class NeoVitaeCompatibility {
         if (source.contains(SPENT_REMAINDER)) target.putInt(SPENT_REMAINDER, source.getInt(SPENT_REMAINDER));
         if (source.contains(ANIMA_PENALTY)) target.putInt(ANIMA_PENALTY, source.getInt(ANIMA_PENALTY));
         if (source.contains(ANIMA_EXPIRY)) target.putLong(ANIMA_EXPIRY, source.getLong(ANIMA_EXPIRY));
+        if (source.contains(ANIMA_GRACE_PENALTY)) target.putInt(ANIMA_GRACE_PENALTY, source.getInt(ANIMA_GRACE_PENALTY));
+        if (source.contains(ANIMA_GRACE_EXPIRY)) target.putLong(ANIMA_GRACE_EXPIRY, source.getLong(ANIMA_GRACE_EXPIRY));
     }
 
     private static int countEquippedItems(ServerPlayer player) {
@@ -184,19 +230,21 @@ public final class NeoVitaeCompatibility {
         int woven=dev.weaverlib.WeaverLib.effectiveComplexityLimit(player,false);
         int inscribed=dev.weaverlib.WeaverLib.effectiveComplexityLimit(player,true);
         int animaPenalty=activeAnimaPenalty(player);
+        int gracePenalty=activeAnimaGracePenalty(player);
         long remaining=animaPenaltyTicksRemaining(player);
         String wovenText=complexityText(woven);
         String inscribedText=complexityText(inscribed);
         var report=Component.literal(player.getName().getString()+" complexity limits: woven "
             +wovenText+", inscribed "+inscribedText+".");
-        if(animaPenalty>0){
+        if(animaPenalty>0 || gracePenalty>0){
             long seconds=(remaining+19)/20;
             long minutes=seconds/60;
             long remainder=seconds%60;
-            report.append(Component.literal(" Anima penalty: -"+animaPenalty+" complexity; expires in "
+            report.append(Component.literal(" Anima penalties: -"+animaPenalty+" complexity, -"
+                +String.format(java.util.Locale.ROOT,"%.2f",gracePenalty*.25)+"% maximum Grace; expires in "
                 +minutes+"m "+remainder+"s."));
         }else{
-            report.append(Component.literal(" No Anima complexity penalty is active."));
+            report.append(Component.literal(" No Anima penalties are active."));
         }
         source.sendSuccess(()->report,false);
         return 1;

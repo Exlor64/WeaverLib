@@ -1,1 +1,8 @@
-{"variants":{"":{"model":"weaverlib:block/essentia_ritual_table"}}}
+{
+  "variants": {
+    "facing=east": {"model": "weaverlib:block/essentia_ritual_table"},
+    "facing=south": {"model": "weaverlib:block/essentia_ritual_table", "y": 90},
+    "facing=west": {"model": "weaverlib:block/essentia_ritual_table", "y": 180},
+    "facing=north": {"model": "weaverlib:block/essentia_ritual_table", "y": 270}
+  }
+}

@@ -86,7 +86,8 @@ public final class AngelProgress {
     }
 
     static void refresh(ServerPlayer player) {
-        int current = Angels.rank(player);
+        // Use the stored progression rank so temporary Neo Vitae debuffs do not look like a promotion.
+        int current = Math.clamp(Angels.data(player).getInt("Rank"), 0, 3);
         if (current == 0 || Angels.data(player).contains("StageOverride")) return;
         int total = points(player);
         int rank = Math.max(current, AngelLevels.rankAt(total));
