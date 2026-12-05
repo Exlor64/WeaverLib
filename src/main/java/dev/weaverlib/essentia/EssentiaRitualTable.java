@@ -13,10 +13,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.BlockHitResult;
 
 public final class EssentiaRitualTable extends Block {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    private static final VoxelShape TABLE_SHAPE = Block.box(0, 0, 0, 16, 12, 16);
 
     public EssentiaRitualTable(Properties properties) {
         super(properties);
@@ -31,6 +34,17 @@ public final class EssentiaRitualTable extends Block {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return TABLE_SHAPE;
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) {
+        return TABLE_SHAPE;
     }
 
     @Override
@@ -60,6 +74,7 @@ public final class EssentiaRitualTable extends Block {
                 Direction facing = state.getValue(FACING);
                 serverPlayer.setYRot(facing.toYRot());
                 serverPlayer.startSleeping(pos);
+                serverPlayer.setPos(pos.getX() + 0.5, pos.getY() + 0.8125, pos.getZ() + 0.5);
                 serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.translatable(
                     "weaverlib.essentia.lie_on_table"), true);
                 return InteractionResult.CONSUME;
