@@ -28,7 +28,7 @@ final class AerMesh {
             VertexFormat.Mode.QUADS, 32768, false, true, () -> {}, () -> {}); }
     }
 
-    private static void quad(VertexConsumer out, PoseStack.Pose pose, int color,
+    static void quad(VertexConsumer out, PoseStack.Pose pose, int color,
             double a, double b, double c, double d, Vec3 p, Vec3 q, Vec3 r, Vec3 s) {
         vertex(out, pose, color, a, p); vertex(out, pose, color, b, q);
         vertex(out, pose, color, c, r); vertex(out, pose, color, d, s);

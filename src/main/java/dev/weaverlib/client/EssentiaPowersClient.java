@@ -65,6 +65,7 @@ final class EssentiaPowersClient {
         var buffers = client.renderBuffers().bufferSource();
         var mesh = buffers.getBuffer(AerMesh.layer());
         var iterator = AER_CUES.entrySet().iterator();
+        var activeGliders = new java.util.HashSet<Integer>();
         while (iterator.hasNext()) {
             AerCue cue = iterator.next().getValue();
             var visual = cue.visual;
@@ -101,6 +102,8 @@ final class EssentiaPowersClient {
                 if (visual.effect() == dev.weaverlib.essentia.AerVisual.SHIELD)
                     AerMesh.bubble(mesh, mesh, poseFrame, center, age, 1.0);
                 else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GLIDE) {
+                    activeGliders.add(entity.getId());
+                    AerGlideTrails.sample(entity, partial, now + partial);
                     Vec3 motion = entity.getDeltaMovement().multiply(1, 0, 1);
                     AerMesh.current(mesh, mesh, poseFrame, center,
                         motion.lengthSqr() > .01 ? motion.normalize() : entity.getLookAngle(), age, .95);
@@ -108,6 +111,7 @@ final class EssentiaPowersClient {
                     AerMesh.spiral(mesh, mesh, poseFrame, center, age, .95);
             }
         }
+        AerGlideTrails.render(mesh, pose.last(), camera, now + partial, activeGliders);
         buffers.endBatch(AerMesh.layer());
     }
 
