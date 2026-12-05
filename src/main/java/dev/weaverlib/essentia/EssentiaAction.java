@@ -14,7 +14,6 @@ public record EssentiaAction(int action) implements CustomPacketPayload {
     public static final int AER_AIR_PUSH = 3;
     public static final int AER_WIND_BLADE = 4;
     public static final int AER_VACUUM = 5;
-    public static final int AER_JUMP = 6;
     public static final int AER_WIND_CHARGE_START = 7;
     public static final int AER_WIND_CHARGE_RELEASE = 8;
     public static final int AER_GUST = 9;

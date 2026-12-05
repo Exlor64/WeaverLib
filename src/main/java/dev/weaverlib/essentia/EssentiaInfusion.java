@@ -45,7 +45,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -66,7 +66,6 @@ public final class EssentiaInfusion {
     private static final int POWER_COOLDOWN = 60;
     private static final int AER_ACTION_COST = 10;
     private static final int AER_WIND_BASE_SIZE_CHARGE_TICKS = 40;
-    private static final int AER_JUMP_COST = 5;
     private static final int AER_GLIDE_COST_INTERVAL = 20;
     private static final int AER_SHIELD_DRAIN_INTERVAL = 20;
     private static final int AER_FLIGHT_DRAIN_INTERVAL = 20;
@@ -116,7 +115,6 @@ public final class EssentiaInfusion {
     };
     private static final ConcurrentHashMap<UUID, Long> NEXT_POWER = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<UUID, Long> NEXT_NODE_TAP = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<UUID, Long> NEXT_AER_JUMP = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<UUID, Long> AER_WIND_CHARGE_START = new ConcurrentHashMap<>();
     private static final List<WindSlash> WIND_SLASHES = new ArrayList<>();
     private static final List<GustWave> GUST_WAVES = new ArrayList<>();
@@ -132,7 +130,7 @@ public final class EssentiaInfusion {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         bus.addListener(EssentiaInfusion::creativeTab);
-        NeoForge.EVENT_BUS.addListener(EssentiaInfusion::jump);
+        NeoForge.EVENT_BUS.addListener(EssentiaInfusion::aerFallImmunity);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::stopGlideAfterDamage);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::absorbAerShieldDamage);
         NeoForge.EVENT_BUS.addListener(EssentiaInfusion::serverTick);
@@ -504,6 +502,8 @@ public final class EssentiaInfusion {
         Vec3 start = player.getEyePosition().add(direction.scale(0.8));
         WIND_SLASHES.add(new WindSlash(player.getUUID(), player.serverLevel(), start, direction,
             slashAxis, width, damage, 0, 14.0 * strength));
+        AerVisual.send(player, AerVisual.SLASH, true, start, direction, slashAxis,
+            width, Math.max(1, (int) Math.ceil(14.0 * strength / 1.25)));
     }
 
     private static void launchGust(ServerPlayer player, double strength) {
@@ -515,8 +515,8 @@ public final class EssentiaInfusion {
         GUST_WAVES.add(new GustWave(player.getUUID(), player.serverLevel(), origin, direction, side, up,
             10.0 * strength, strength, 0, player.getRandom().nextDouble() * Math.PI * 2.0,
             new java.util.HashSet<>()));
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-            origin.x, origin.y, origin.z, 1, 0, 0, 0, 0);
+        AerVisual.send(player, AerVisual.GUST, true, origin, direction, side, 10.0 * strength,
+            Math.max(1, (int) Math.ceil(10.0 / 1.25)));
         player.serverLevel().playSound(null, player.blockPosition(),
             net.minecraft.sounds.SoundEvents.BREEZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS,
             0.8F, 1.0F + player.getRandom().nextFloat() * 0.2F);
@@ -543,7 +543,8 @@ public final class EssentiaInfusion {
                 net.minecraft.world.level.ClipContext.Fluid.NONE, owner));
             if (obstruction.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
                 slash.position = obstruction.getLocation();
-                emitWindSlash(slash);
+                AerVisual.send(owner, AerVisual.SLASH, false, slash.position, slash.direction,
+                    slash.axis, slash.width, 0);
                 iterator.remove();
                 continue;
             }
@@ -565,7 +566,6 @@ public final class EssentiaInfusion {
                     slash.hit.add(target.getUUID());
                 }
             }
-            emitWindSlash(slash);
         }
     }
 
@@ -585,12 +585,12 @@ public final class EssentiaInfusion {
         long now = player.serverLevel().getGameTime();
         AER_FLIGHTS.put(player.getUUID(), new AerFlight(abilities.mayfly, abilities.flying,
             baseSpeed, flightSpeed, now + AER_FLIGHT_DRAIN_INTERVAL));
+        AerVisual.send(player, AerVisual.FLIGHT, true, player.position(), player.getLookAngle(),
+            Vec3.ZERO, 0, Integer.MAX_VALUE);
         abilities.mayfly = true;
         abilities.flying = true;
         abilities.setFlyingSpeed(flightSpeed);
         player.onUpdateAbilities();
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-            player.getX(), player.getY(), player.getZ(), 1, 0, 0, 0, 0);
         player.serverLevel().playSound(null, player.blockPosition(),
             net.minecraft.sounds.SoundEvents.BREEZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS,
             0.9F, 1.25F);
@@ -599,6 +599,8 @@ public final class EssentiaInfusion {
     private static void stopAerFlight(ServerPlayer player) {
         AerFlight flight = AER_FLIGHTS.remove(player.getUUID());
         if (flight == null) return;
+        AerVisual.send(player, AerVisual.FLIGHT, false, player.position(), player.getLookAngle(),
+            Vec3.ZERO, 0, 0);
         var abilities = player.getAbilities();
         abilities.mayfly = flight.previousMayfly;
         abilities.flying = flight.previousFlying;
@@ -631,29 +633,8 @@ public final class EssentiaInfusion {
                 player.getAbilities().setFlyingSpeed(flight.flightSpeed);
                 player.onUpdateAbilities();
             }
-            if (now % 2 == 0) emitAerFlight(player, now);
-        }
-    }
-
-    private static void emitAerFlight(ServerPlayer player, long time) {
-        Vec3 center = player.position().add(0, player.getBbHeight() * 0.5, 0);
-        double phase = time * 0.18;
-        for (int i = 0; i < 12; i++) {
-            double angle = phase + i * Math.PI / 6.0;
-            double radius = 0.72 + 0.14 * Math.sin(phase * 1.7 + i);
-            Vec3 point = center.add(Math.cos(angle) * radius,
-                Math.sin(angle * 2.0 + phase) * 0.8, Math.sin(angle) * radius);
-            var particle = i % 4 == 0
-                ? net.minecraft.core.particles.ParticleTypes.END_ROD
-                : net.minecraft.core.particles.ParticleTypes.GUST;
-            player.serverLevel().sendParticles(particle, point.x, point.y, point.z,
-                1, 0.025, 0.035, 0.025, 0.006);
-        }
-        Vec3 motion = player.getDeltaMovement().multiply(1, 0, 1);
-        if (motion.lengthSqr() > 0.02) {
-            Vec3 tail = player.position().subtract(motion.normalize().scale(0.8));
-            player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                tail.x, tail.y + 0.25, tail.z, 3, 0.2, 0.15, 0.2, 0.01);
+            if (now % 20 == 0) AerVisual.send(player, AerVisual.FLIGHT, true, player.position(),
+                player.getLookAngle(), Vec3.ZERO, 0, Integer.MAX_VALUE);
         }
     }
 
@@ -684,13 +665,17 @@ public final class EssentiaInfusion {
         long now = player.serverLevel().getGameTime();
         AER_SHIELDS.put(player.getUUID(), new AerShield(player.serverLevel(), anchor, shieldHealth,
             now + AER_SHIELD_DRAIN_INTERVAL));
+        AerVisual.send(player, AerVisual.SHIELD, true, anchor, Vec3.ZERO, Vec3.ZERO, 0,
+            Integer.MAX_VALUE);
         player.serverLevel().playSound(null, player.blockPosition(),
             net.minecraft.sounds.SoundEvents.BREEZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS,
             0.8F, 0.75F);
     }
 
     private static void stopAerShield(ServerPlayer player) {
-        AER_SHIELDS.remove(player.getUUID());
+        if (AER_SHIELDS.remove(player.getUUID()) != null) {
+            AerVisual.send(player, AerVisual.SHIELD, false, player.position(), Vec3.ZERO, Vec3.ZERO, 0, 0);
+        }
     }
 
     private static void absorbAerShieldDamage(LivingDamageEvent.Pre event) {
@@ -731,27 +716,8 @@ public final class EssentiaInfusion {
             player.setDeltaMovement(Vec3.ZERO);
             player.fallDistance = 0;
             player.hasImpulse = true;
-            if (now % 2 == 0) emitAerShield(player, now);
-        }
-    }
-
-    private static void emitAerShield(ServerPlayer player, long time) {
-        Vec3 center = player.position().add(0, player.getBbHeight() * 0.5, 0);
-        double phase = time * 0.12;
-        for (int band = 0; band < 3; band++) {
-            double latitude = (band - 1) * Math.PI / 4.0;
-            double horizontalRadius = 0.95 * Math.cos(latitude);
-            double y = center.y + 1.15 * Math.sin(latitude);
-            for (int point = 0; point < 8; point++) {
-                double angle = phase + point * Math.PI / 4.0 + band * 0.3;
-                double x = center.x + Math.cos(angle) * horizontalRadius;
-                double z = center.z + Math.sin(angle) * horizontalRadius;
-                var particle = point % 4 == 0
-                    ? net.minecraft.core.particles.ParticleTypes.END_ROD
-                    : net.minecraft.core.particles.ParticleTypes.GUST;
-                player.serverLevel().sendParticles(particle, x, y, z, 1,
-                    0.015, 0.015, 0.015, 0.005);
-            }
+            if (now % 20 == 0) AerVisual.send(player, AerVisual.SHIELD, true, shield.anchor,
+                Vec3.ZERO, Vec3.ZERO, 0, Integer.MAX_VALUE);
         }
     }
 
@@ -776,8 +742,8 @@ public final class EssentiaInfusion {
         Vec3 center = player.position().add(0, player.getBbHeight() * 0.5, 0);
         VACUUM_FIELDS.add(new VacuumField(player.getUUID(), player.serverLevel(), center, radius, strength,
             now + AER_VACUUM_DURATION, now));
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-            center.x, center.y, center.z, 1, 0, 0, 0, 0);
+        AerVisual.send(player, AerVisual.VACUUM, true, center, Vec3.ZERO, Vec3.ZERO, radius,
+            AER_VACUUM_DURATION);
         player.serverLevel().playSound(null, player.blockPosition(),
             net.minecraft.sounds.SoundEvents.BREEZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS,
             1.0F, 0.65F);
@@ -813,29 +779,6 @@ public final class EssentiaInfusion {
                 }
             }
             if (now >= field.nextDamageAt) field.nextDamageAt = now + 20;
-            if (now % 2 == 0) emitVacuum(field, now);
-        }
-    }
-
-    private static void emitVacuum(VacuumField field, long time) {
-        double phase = time * 0.22;
-        for (int strand = 0; strand < 3; strand++) {
-            double strandPhase = phase + strand * Math.PI * 2.0 / 3.0;
-            double radius = field.radius * (0.55 + 0.12 * strand);
-            for (int step = 0; step < 8; step++) {
-                double angle = strandPhase + step * Math.PI * 2.0 / 8.0;
-                double vertical = Math.sin(angle * 1.5 + phase) * 1.2;
-                Vec3 point = field.center.add(Math.cos(angle) * radius, vertical,
-                    Math.sin(angle) * radius);
-                field.level.sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-                    point.x, point.y, point.z, 1, 0.03, 0.04, 0.03, 0.008);
-                if (step % 2 == 0) {
-                    Vec3 inner = field.center.add(Math.cos(angle) * radius * 0.58,
-                        vertical * 0.7, Math.sin(angle) * radius * 0.58);
-                    field.level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                        inner.x, inner.y, inner.z, 1, 0.04, 0.04, 0.04, 0.012);
-                }
-            }
         }
     }
 
@@ -889,35 +832,22 @@ public final class EssentiaInfusion {
         if (!abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
                 || !player.getMainHandItem().isEmpty() || reserve(player) <= 0
                 || AER_GLIDES.containsKey(player.getUUID())) return;
-        var abilities = player.getAbilities();
-        double maxHeight = aerGlideHeight(player);
-        Vec3 feet = new Vec3(player.getX(), player.getY() + 0.05, player.getZ());
-        var floor = player.serverLevel().clip(new net.minecraft.world.level.ClipContext(feet,
-            feet.subtract(0, maxHeight + 2.0, 0), net.minecraft.world.level.ClipContext.Block.COLLIDER,
-            net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-        double startFloorY = floor.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
-            ? floor.getLocation().y : player.getY();
-        GlideState state = new GlideState(abilities.mayfly, abilities.flying,
-            abilities.getFlyingSpeed(), startFloorY, player.serverLevel().getGameTime()
-                + AER_GLIDE_COST_INTERVAL);
+        double startFloorY = aerGroundY(player, player.getY());
+        GlideState state = new GlideState(player.serverLevel(), startFloorY,
+            player.serverLevel().getGameTime() + AER_GLIDE_COST_INTERVAL);
         AER_GLIDES.put(player.getUUID(), state);
-        abilities.mayfly = true;
-        abilities.flying = true;
-        float glideSpeed = Math.min(0.18F, 0.11F * (float) powerMultiplier(player));
-        abilities.setFlyingSpeed(Math.max(state.previousFlyingSpeed, glideSpeed));
-        player.onUpdateAbilities();
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL,
-            player.getX(), player.getY() - 0.3, player.getZ(), 1, 0.15, 0, 0.15, 0);
+        AerVisual.send(player, AerVisual.GLIDE, true, player.position(), player.getLookAngle(),
+            Vec3.ZERO, 0, Integer.MAX_VALUE);
+        player.serverLevel().playSound(null, player.blockPosition(),
+            net.minecraft.sounds.SoundEvents.BREEZE_SHOOT, net.minecraft.sounds.SoundSource.PLAYERS,
+            0.6F, 1.45F);
     }
 
     private static void stopAerGlide(ServerPlayer player) {
-        GlideState state = AER_GLIDES.remove(player.getUUID());
-        if (state == null) return;
-        var abilities = player.getAbilities();
-        abilities.mayfly = state.previousMayfly;
-        abilities.flying = state.previousFlying;
-        abilities.setFlyingSpeed(state.previousFlyingSpeed);
-        player.onUpdateAbilities();
+        if (AER_GLIDES.remove(player.getUUID()) != null) {
+            AerVisual.send(player, AerVisual.GLIDE, false, player.position(), player.getLookAngle(),
+                Vec3.ZERO, 0, 0);
+        }
     }
 
     private static void tickAerGlides(ServerTickEvent.Post event) {
@@ -925,7 +855,8 @@ public final class EssentiaInfusion {
             ServerPlayer player = event.getServer().getPlayerList().getPlayer(entry.getKey());
             GlideState state = entry.getValue();
             if (player == null) continue;
-            if (!player.isAlive() || !abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
+            if (player.serverLevel() != state.level || !player.isAlive()
+                    || !abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
                     || !player.getMainHandItem().isEmpty()) {
                 stopAerGlide(player);
                 continue;
@@ -942,32 +873,38 @@ public final class EssentiaInfusion {
             }
 
             double maxHeight = aerGlideHeight(player);
-            Vec3 feet = new Vec3(player.getX(), player.getY() + 0.05, player.getZ());
-            Vec3 floorProbe = feet.subtract(0, maxHeight + 2.0, 0);
-            var floor = player.serverLevel().clip(new net.minecraft.world.level.ClipContext(feet, floorProbe,
-                net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
-            double floorY = floor.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
-                ? floor.getLocation().y : state.startFloorY;
+            double floorY = aerGroundY(player, state.lastGroundY);
+            state.lastGroundY = floorY;
             double ceilingY = floorY + maxHeight;
-            if (player.getY() >= ceilingY) {
-                Vec3 velocity = player.getDeltaMovement();
-                if (velocity.y > 0) player.setDeltaMovement(velocity.x, 0, velocity.z);
+            Vec3 velocity = player.getDeltaMovement();
+            double currentY = player.getY();
+            if (currentY > ceilingY || currentY + Math.max(0, velocity.y) > ceilingY) {
                 player.setPos(player.getX(), ceilingY, player.getZ());
-                player.hasImpulse = true;
+                velocity = new Vec3(velocity.x, 0, velocity.z);
             }
-            Vec3 motion = player.getDeltaMovement().multiply(1, 0, 1);
-            Vec3 trail = motion.lengthSqr() > 1.0E-4 ? motion.normalize()
-                : player.getLookAngle().multiply(1, 0, 1).normalize();
-            for (int i = 1; i <= 3; i++) {
-                Vec3 point = player.position().add(0, -0.32, 0).subtract(trail.scale(i * 0.32));
-                player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                    point.x, point.y, point.z, 1, 0.16, 0.035, 0.16, 0.012);
-                if (i == 1 || i == 3) {
-                    player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-                        point.x, point.y + 0.08, point.z, 1, 0.08, 0.02, 0.08, 0.008);
-                }
+            double strength = powerMultiplier(player);
+            Vec3 forward = player.getLookAngle().multiply(1, 0, 1);
+            if (forward.lengthSqr() < 1.0E-4) {
+                float yaw = player.getYRot() * ((float) Math.PI / 180.0F);
+                forward = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+            } else {
+                forward = forward.normalize();
             }
+            Vec3 horizontal = velocity.multiply(1, 0, 1).scale(0.84)
+                .add(forward.scale(0.12 * strength));
+            double speedLimit = 0.55 + 0.20 * (strength - 1.0);
+            if (horizontal.length() > speedLimit) horizontal = horizontal.normalize().scale(speedLimit);
+
+            double heightAboveGround = player.getY() - floorY;
+            double vertical = velocity.y;
+            if (heightAboveGround < 1.15 && vertical < 0.20) vertical = 0.20;
+            else if (heightAboveGround > 1.7 && vertical > 0) vertical = 0;
+            if (player.getY() + Math.max(0, vertical) >= ceilingY) vertical = 0;
+            player.setDeltaMovement(horizontal.x, vertical, horizontal.z);
+            player.hurtMarked = true;
+            if (now % 20 == 0) AerVisual.send(player, AerVisual.GLIDE, true, player.position(),
+                player.getLookAngle(), Vec3.ZERO, 0, Integer.MAX_VALUE);
+
         }
     }
 
@@ -975,19 +912,25 @@ public final class EssentiaInfusion {
         return 5.0 + Math.max(0, maxReserve(player) - STARTING_RESERVE) / 100;
     }
 
+    private static double aerGroundY(ServerPlayer player, double fallback) {
+        Vec3 start = new Vec3(player.getX(), player.getY() + 0.05, player.getZ());
+        Vec3 end = new Vec3(player.getX(), player.serverLevel().getMinBuildHeight() - 1.0, player.getZ());
+        var floor = player.serverLevel().clip(new net.minecraft.world.level.ClipContext(start, end,
+            net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        return floor.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+            ? floor.getLocation().y : fallback;
+    }
+
     private static final class GlideState {
-        private final boolean previousMayfly;
-        private final boolean previousFlying;
-        private final float previousFlyingSpeed;
-        private final double startFloorY;
+        private final net.minecraft.server.level.ServerLevel level;
+        private double lastGroundY;
         private long nextEssentiaCost;
 
-        private GlideState(boolean previousMayfly, boolean previousFlying, float previousFlyingSpeed,
-                double startFloorY, long nextEssentiaCost) {
-            this.previousMayfly = previousMayfly;
-            this.previousFlying = previousFlying;
-            this.previousFlyingSpeed = previousFlyingSpeed;
-            this.startFloorY = startFloorY;
+        private GlideState(net.minecraft.server.level.ServerLevel level, double lastGroundY,
+                long nextEssentiaCost) {
+            this.level = level;
+            this.lastGroundY = lastGroundY;
             this.nextEssentiaCost = nextEssentiaCost;
         }
     }
@@ -1026,37 +969,6 @@ public final class EssentiaInfusion {
                 if (entity instanceof LivingEntity living) living.hurtMarked = true;
             }
 
-            emitGustCone(gust, center, radius);
-        }
-    }
-
-    private static void emitGustCone(GustWave gust, Vec3 front, double radius) {
-        int points = 20;
-        double phase = gust.phase + gust.distance * 0.45;
-        for (int i = 0; i < points; i++) {
-            double angle = phase + Math.PI * 2.0 * i / points;
-            Vec3 ringOffset = gust.side.scale(Math.cos(angle) * radius)
-                .add(gust.up.scale(Math.sin(angle) * radius));
-            Vec3 outer = front.add(ringOffset);
-            gust.level.sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-                outer.x, outer.y, outer.z, 1, 0.025, 0.025, 0.025, 0.01);
-
-            if (i % 2 == 0 && radius > 0.6) {
-                Vec3 inner = front.add(ringOffset.scale(0.58));
-                gust.level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                    inner.x, inner.y, inner.z, 1, 0.025, 0.025, 0.025, 0.015);
-            }
-        }
-        for (int ray = 0; ray < 6; ray++) {
-            double angle = phase + Math.PI * 2.0 * ray / 6.0;
-            Vec3 edge = gust.side.scale(Math.cos(angle) * radius)
-                .add(gust.up.scale(Math.sin(angle) * radius));
-            for (double t : new double[]{0.35, 0.65}) {
-                Vec3 streak = gust.origin.add(gust.direction.scale(gust.distance * t))
-                    .add(edge.scale(t));
-                gust.level.sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-                    streak.x, streak.y, streak.z, 1, 0.02, 0.02, 0.02, 0.005);
-            }
         }
     }
 
@@ -1087,15 +999,6 @@ public final class EssentiaInfusion {
             this.distance = distance;
             this.phase = phase;
             this.hit = hit;
-        }
-    }
-
-    private static void emitWindSlash(WindSlash slash) {
-        for (int i = 0; i <= 8; i++) {
-            double offset = (i / 8.0 - 0.5) * slash.width;
-            Vec3 particle = slash.position.add(slash.axis.scale(offset));
-            slash.level.sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-                particle.x, particle.y, particle.z, 1, 0.03, 0.03, 0.03, 0.015);
         }
     }
 
@@ -1140,20 +1043,6 @@ public final class EssentiaInfusion {
         if (!abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
                 || !player.getMainHandItem().isEmpty()) return;
         double strength = powerMultiplier(player);
-        if (action == EssentiaAction.AER_JUMP) {
-            long now = player.serverLevel().getGameTime();
-            if (player.onGround() || player.onClimbable() || NEXT_AER_JUMP.getOrDefault(player.getUUID(), 0L) > now) return;
-            if (!spend(player, AER_JUMP_COST)) return;
-            NEXT_AER_JUMP.put(player.getUUID(), now + 2);
-            Vec3 look = player.getLookAngle().multiply(1, 0, 1).normalize();
-            Vec3 velocity = player.getDeltaMovement();
-            player.setDeltaMovement(velocity.x + look.x * 0.18 * strength,
-                Math.max(0.62 * strength, velocity.y), velocity.z + look.z * 0.18 * strength);
-            player.hurtMarked = true;
-            player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_SMALL,
-                player.getX(), player.getY(), player.getZ(), 1, 0, 0, 0, 0);
-            return;
-        }
         if (action == EssentiaAction.AER_GUST) {
             if (NEXT_POWER.getOrDefault(player.getUUID(), 0L) > player.serverLevel().getGameTime()) return;
             if (!spend(player, AER_ACTION_COST)) return;
@@ -1216,8 +1105,8 @@ public final class EssentiaInfusion {
             entity.hasImpulse = true;
             if (entity instanceof LivingEntity living) living.hurtMarked = true;
         }
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST_EMITTER_LARGE,
-            center.x, center.y, center.z, 1, 0, 0, 0, 0);
+        AerVisual.send(player, AerVisual.BURST, true, center, Vec3.ZERO, Vec3.ZERO,
+            3.2 * strength, 14);
         player.serverLevel().playSound(null, BlockPos.containing(center),
             net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE.value(), net.minecraft.sounds.SoundSource.PLAYERS, 0.8F, 1.7F);
     }
@@ -1229,8 +1118,9 @@ public final class EssentiaInfusion {
             target.push(look.x * 1.6 * strength, 0.22 * strength, look.z * 1.6 * strength);
             target.hurtMarked = true;
         }
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-            player.getX() + look.x, player.getEyeY() - 0.2, player.getZ() + look.z, 10, 0.25, 0.2, 0.25, 0.02);
+        Vec3 origin = player.getEyePosition().add(look.scale(0.4));
+        Vec3 side = look.cross(Math.abs(look.y) > 0.92 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
+        AerVisual.send(player, AerVisual.GUST, true, origin, look, side, 12 * strength, 10);
     }
 
     private static void aerWindBlade(ServerPlayer player) {
@@ -1246,25 +1136,19 @@ public final class EssentiaInfusion {
             target.hurtMarked = true;
         }
         Vec3 look = player.getLookAngle().normalize();
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-            player.getX() + look.x * 2, player.getEyeY(), player.getZ() + look.z * 2,
-            16, 0.18, 0.18, 0.18, 0.03);
+        Vec3 side = look.cross(Math.abs(look.y) > 0.92 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
+        Vec3 origin = player.getEyePosition().add(look.scale(0.7));
+        Vec3 axis = side.scale(Math.cos(player.getRandom().nextDouble() * Math.TAU))
+            .add(look.cross(side).scale(Math.sin(player.getRandom().nextDouble() * Math.TAU))).normalize();
+        AerVisual.send(player, AerVisual.BLADE, true, origin, look, axis, 1.25,
+            Math.max(1, (int) Math.ceil(18 * strength / 1.25)));
     }
 
-    private static void jump(LivingEvent.LivingJumpEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !player.isSprinting()
-                || !abilitiesEnabled(player) || aspect(player) != EssentiaAspect.AER
-                || !player.getMainHandItem().isEmpty()
-                || reserve(player) < AER_JUMP_COST) return;
-        if (!spend(player, AER_JUMP_COST)) return;
-        Vec3 forward = player.getLookAngle().multiply(1, 0, 1).normalize();
-        Vec3 velocity = player.getDeltaMovement();
-        double strength = powerMultiplier(player);
-        player.setDeltaMovement(velocity.add(forward.scale(0.75 * strength)).add(0, 0.12 * strength, 0));
-        player.hurtMarked = true;
-        player.serverLevel().sendParticles(net.minecraft.core.particles.ParticleTypes.GUST,
-            player.getX() - forward.x * 0.45, player.getY() + 0.15, player.getZ() - forward.z * 0.45,
-            8, 0.35, 0.15, 0.35, 0.04);
+    private static void aerFallImmunity(LivingFallEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player
+                && abilitiesEnabled(player) && aspect(player) == EssentiaAspect.AER) {
+            event.setDamageMultiplier(0.0F);
+        }
     }
 
     private static void stopGlideAfterDamage(LivingDamageEvent.Post event) {
@@ -1284,7 +1168,6 @@ public final class EssentiaInfusion {
         player.setData(NATURAL_REGEN_PROGRESS, 0);
         player.setData(ABILITIES_ENABLED, false);
         NEXT_POWER.remove(player.getUUID());
-        NEXT_AER_JUMP.remove(player.getUUID());
         player.displayClientMessage(Component.translatable("weaverlib.essentia.depleted"), true);
     }
 
@@ -1443,7 +1326,6 @@ public final class EssentiaInfusion {
     private static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         NEXT_POWER.remove(event.getEntity().getUUID());
         NEXT_NODE_TAP.remove(event.getEntity().getUUID());
-        NEXT_AER_JUMP.remove(event.getEntity().getUUID());
         AER_WIND_CHARGE_START.remove(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer player) {
             stopAerGlide(player);

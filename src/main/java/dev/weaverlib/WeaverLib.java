@@ -218,6 +218,8 @@ public final class WeaverLib {
                 }
             });
         registrar.playToClient(AngelBurst.TYPE, AngelBurst.CODEC, (burst, context) -> burst.receive());
+        registrar.playToClient(dev.weaverlib.essentia.AerVisual.TYPE,
+            dev.weaverlib.essentia.AerVisual.CODEC, (visual, context) -> visual.receive());
         registrar.playToServer(CastInscription.TYPE, CastInscription.CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 castInscription(player, payload.inscriptionId());
