@@ -63,8 +63,7 @@ final class EssentiaPowersClient {
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
         var buffers = client.renderBuffers().bufferSource();
-        var surface = buffers.getBuffer(AerMesh.surfaceLayer());
-        var detail = buffers.getBuffer(AerMesh.detailLayer());
+        var mesh = buffers.getBuffer(AerMesh.layer());
         var iterator = AER_CUES.entrySet().iterator();
         while (iterator.hasNext()) {
             AerCue cue = iterator.next().getValue();
@@ -83,34 +82,33 @@ final class EssentiaPowersClient {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
                 Vec3 center = visual.origin().add(visual.direction().scale(visual.duration() * 1.25 * progress))
                     .subtract(camera);
-                AerMesh.blade(surface, detail, poseFrame, center, visual.direction(), visual.axis(),
+                AerMesh.blade(mesh, mesh, poseFrame, center, visual.direction(), visual.axis(),
                     visual.scale(), 1 - progress * .25);
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GUST) {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
-                AerMesh.cone(surface, detail, poseFrame, visual.origin().subtract(camera),
+                AerMesh.cone(mesh, mesh, poseFrame, visual.origin().subtract(camera),
                     visual.direction(), visual.axis(), visual.scale(), progress, .95);
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.BURST) {
                 double progress = Math.clamp(age / Math.max(1, visual.duration()), 0, 1);
-                AerMesh.burst(surface, detail, poseFrame, visual.origin().subtract(camera),
+                AerMesh.burst(mesh, mesh, poseFrame, visual.origin().subtract(camera),
                     visual.scale() * progress, progress, .75 * (1 - progress));
             } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.VACUUM) {
                 double fade = Math.clamp(1.0 - age / Math.max(1, visual.duration()), 0.0, 1.0);
-                AerMesh.vortex(surface, detail, poseFrame, visual.origin().subtract(camera),
+                AerMesh.vortex(mesh, mesh, poseFrame, visual.origin().subtract(camera),
                     visual.scale(), age, fade);
             } else {
                 Vec3 center = at.subtract(camera).add(0, entity.getBbHeight() * .5, 0);
                 if (visual.effect() == dev.weaverlib.essentia.AerVisual.SHIELD)
-                    AerMesh.bubble(surface, detail, poseFrame, center, age, 1.0);
+                    AerMesh.bubble(mesh, mesh, poseFrame, center, age, 1.0);
                 else if (visual.effect() == dev.weaverlib.essentia.AerVisual.GLIDE) {
                     Vec3 motion = entity.getDeltaMovement().multiply(1, 0, 1);
-                    AerMesh.current(surface, detail, poseFrame, center,
+                    AerMesh.current(mesh, mesh, poseFrame, center,
                         motion.lengthSqr() > .01 ? motion.normalize() : entity.getLookAngle(), age, .95);
                 } else if (visual.effect() == dev.weaverlib.essentia.AerVisual.FLIGHT)
-                    AerMesh.spiral(surface, detail, poseFrame, center, age, .95);
+                    AerMesh.spiral(mesh, mesh, poseFrame, center, age, .95);
             }
         }
-        buffers.endBatch(AerMesh.surfaceLayer());
-        buffers.endBatch(AerMesh.detailLayer());
+        buffers.endBatch(AerMesh.layer());
     }
 
     private record AerCue(dev.weaverlib.essentia.AerVisual visual, long started) {}

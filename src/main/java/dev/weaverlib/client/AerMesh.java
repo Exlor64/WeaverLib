@@ -14,25 +14,17 @@ final class AerMesh {
     private static final int CORE = 0xE1F2F2;
     private AerMesh() {}
 
-    static RenderType surfaceLayer() { return Surface.TYPE; }
-    static RenderType detailLayer() { return Detail.TYPE; }
+    static RenderType layer() { return Layer.TYPE; }
+    static RenderType surfaceLayer() { return Layer.TYPE; }
+    static RenderType detailLayer() { return Layer.TYPE; }
 
-    private static final class Surface extends RenderType {
-        private static final RenderType TYPE = create("weaverlib_aer_surface", DefaultVertexFormat.POSITION_COLOR,
+    private static final class Layer extends RenderType {
+        private static final RenderType TYPE = create("weaverlib_aer_geometry", DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS, 32768, false, true, CompositeState.builder()
                 .setShaderState(POSITION_COLOR_SHADER).setCullState(NO_CULL)
                 .setDepthTestState(LEQUAL_DEPTH_TEST).setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                .setWriteMaskState(COLOR_DEPTH_WRITE).createCompositeState(false));
-        private Surface() { super("weaverlib_aer_surface", DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.QUADS, 32768, false, true, () -> {}, () -> {}); }
-    }
-    private static final class Detail extends RenderType {
-        private static final RenderType TYPE = create("weaverlib_aer_detail", DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.QUADS, 32768, false, true, CompositeState.builder()
-                .setShaderState(POSITION_COLOR_SHADER).setCullState(NO_CULL)
-                .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                 .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
-        private Detail() { super("weaverlib_aer_detail", DefaultVertexFormat.POSITION_COLOR,
+        private Layer() { super("weaverlib_aer_geometry", DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS, 32768, false, true, () -> {}, () -> {}); }
     }
 
