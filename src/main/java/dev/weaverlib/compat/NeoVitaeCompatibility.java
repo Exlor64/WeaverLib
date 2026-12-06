@@ -34,6 +34,7 @@ public final class NeoVitaeCompatibility {
     private static final String ANIMA_GRACE_EXPIRY = "weaverlib.neovitae_grace_expiry";
     private static final int MAX_GRACE_PENALTY_POINTS = 400; // 0.25% per point, capped at 100%.
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static volatile boolean warnedAnimaRead;
     private static final EquipmentSlot[] COUNTED_SLOTS = {
         EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
         EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND
@@ -86,6 +87,27 @@ public final class NeoVitaeCompatibility {
 
     public static int activeAnimaPenalty(ServerPlayer player) {
         return ModList.get().isLoaded(MOD_ID) ? currentAnimaPenalty(player) : 0;
+    }
+
+    /** Reads the player's current Anima through Neo Vitae's optional public UUID-based API. */
+    public static long animaAmount(UUID playerId) {
+        if (!ModList.get().isLoaded(MOD_ID)) return 0;
+        try {
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            if (loader == null) loader = NeoVitaeCompatibility.class.getClassLoader();
+            Class<?> apiClass = Class.forName("com.breakinblocks.neovitae.api.NeoVitaeAPI", false, loader);
+            Object api = apiClass.getMethod("getInstance").invoke(null);
+            Object anima = apiClass.getMethod("getAnima", UUID.class).invoke(api, playerId);
+            if (anima == null) return 0;
+            Object amount = anima.getClass().getMethod("getCurrentEV").invoke(anima);
+            return amount instanceof Number number ? Math.max(0L, number.longValue()) : 0;
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException exception) {
+            if (!warnedAnimaRead) {
+                warnedAnimaRead = true;
+                LOGGER.warn("Could not read a player's Anima for Grimoire wandering", exception);
+            }
+            return 0;
+        }
     }
 
     /** Applies a flat 20% Grace-capacity loss per equipped Neo Vitae item and 0.25% per 100 Anima spent. */
