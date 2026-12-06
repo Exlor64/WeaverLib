@@ -38,6 +38,9 @@ public final class GrimoireItem extends Item {
     private static final String UNCHAINED = "Unchained";
     private static final String MODE = "Mode";
     private static final String GRACE = "Grace";
+    private static final String WANDER_STARTED = "WanderStarted";
+    private static final String WANDER_BASE_DURATION = "WanderBaseDuration";
+    private static final String WANDER_ID = "WanderId";
     private static final String DEATH_ESCROW = "weaverlib_grimoire_death_escrow";
     public static final double GRACE_CAPACITY=750;
     public static final int VIS_CAPACITY=300;
@@ -56,6 +59,7 @@ public final class GrimoireItem extends Item {
         NeoForge.EVENT_BUS.addListener(GrimoireItem::playerTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,GrimoireItem::playerDeath);
         NeoForge.EVENT_BUS.addListener(GrimoireItem::playerClone);
+        GrimoireWander.register();
     }
 
     public static boolean isGrimoire(ItemStack stack){
@@ -79,6 +83,12 @@ public final class GrimoireItem extends Item {
         BookLocation location=findBook(bearer);
         if(location==null)return;
         ItemStack book=location.cursor()?bearer.containerMenu.getCarried():location.inventory().get(location.slot());
+        if(GrimoireSpeech.isWhitelisted(bearer.getUUID())){
+            Tag serialized=book.saveOptional(bearer.registryAccess());
+            if(serialized instanceof CompoundTag saved)bearer.getPersistentData().put(DEATH_ESCROW,saved.copy());
+            clearBearerBook(bearer,location);
+            return;
+        }
         if(transferToRandomPlayer(bearer,location)!=null)return;
 
         // Retain the only copy for respawn recovery if no online player has room.
@@ -90,10 +100,12 @@ public final class GrimoireItem extends Item {
     private static ServerPlayer transferToRandomPlayer(ServerPlayer bearer,BookLocation location){
         ItemStack book=location.cursor()?bearer.containerMenu.getCarried():location.inventory().get(location.slot());
         List<ServerPlayer> candidates=new ArrayList<>(bearer.server.getPlayerList().getPlayers());
-        candidates.removeIf(player->player==bearer || !player.isAlive() || player.isSpectator() || findBook(player)!=null);
+        candidates.removeIf(player->player==bearer || !player.isAlive() || player.isSpectator()
+            || findBook(player)!=null || GrimoireWander.exceedsAnimaLimit(player.getUUID()));
         Collections.shuffle(candidates);
         for(ServerPlayer recipient:candidates){
             ItemStack offered=book.copy();
+            GrimoireWander.startCycle(offered,bearer.server.overworld().getGameTime());
             recipient.getInventory().add(offered);
             if(!offered.isEmpty())continue;
             recipient.getInventory().setChanged();
@@ -190,6 +202,62 @@ public final class GrimoireItem extends Item {
         return findBook(player)!=null;
     }
 
+    static ItemStack inventoryBook(ServerPlayer player) {
+        BookLocation location=findBook(player);
+        return location==null?ItemStack.EMPTY
+            :location.cursor()?player.containerMenu.getCarried():location.inventory().get(location.slot());
+    }
+
+    static void removeInventoryBook(ServerPlayer player) {
+        BookLocation location=findBook(player);
+        if(location!=null){
+            clearBearerBook(player,location);
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    static void removeInventoryBook(ServerPlayer player,String identity) {
+        for(List<ItemStack> slots:List.of(player.getInventory().items,player.getInventory().armor,
+                player.getInventory().offhand)){
+            for(int i=0;i<slots.size();i++){
+                if(isGrimoire(slots.get(i)) && identity.equals(wanderIdentity(slots.get(i)))){
+                    slots.set(i,ItemStack.EMPTY);
+                    player.getInventory().setChanged();
+                    player.containerMenu.broadcastChanges();
+                    return;
+                }
+            }
+        }
+        ItemStack carried=player.containerMenu.getCarried();
+        if(isGrimoire(carried) && identity.equals(wanderIdentity(carried))){
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    static long wanderStarted(ItemStack stack) {
+        return data(stack).copyTag().getCompound(ROOT).getLong(WANDER_STARTED);
+    }
+
+    static long wanderBaseDuration(ItemStack stack) {
+        return data(stack).copyTag().getCompound(ROOT).getLong(WANDER_BASE_DURATION);
+    }
+
+    static void setWanderCycle(ItemStack stack,long started,long baseDuration) {
+        var tag=data(stack).copyTag();
+        var state=tag.getCompound(ROOT);
+        state.putLong(WANDER_STARTED,started);
+        state.putLong(WANDER_BASE_DURATION,baseDuration);
+        if(!state.hasUUID(WANDER_ID))state.putUUID(WANDER_ID,java.util.UUID.randomUUID());
+        tag.put(ROOT,state);
+        stack.set(DataComponents.CUSTOM_DATA,CustomData.of(tag));
+    }
+
+    static String wanderIdentity(ItemStack stack) {
+        var state=data(stack).copyTag().getCompound(ROOT);
+        return state.hasUUID(WANDER_ID)?state.getUUID(WANDER_ID).toString():"";
+    }
+
     /** Transfers the carried Grimoire to a random eligible online player. */
     public static ServerPlayer transferToRandomPlayer(ServerPlayer bearer) {
         BookLocation location=findBook(bearer);
@@ -203,6 +271,7 @@ public final class GrimoireItem extends Item {
         if (location == null) return false;
         ItemStack book = location.cursor() ? bearer.containerMenu.getCarried() : location.inventory().get(location.slot());
         ItemStack offered = book.copy();
+        GrimoireWander.startCycle(offered,bearer.server.overworld().getGameTime());
         recipient.getInventory().add(offered);
         if (!offered.isEmpty()) return false;
 
