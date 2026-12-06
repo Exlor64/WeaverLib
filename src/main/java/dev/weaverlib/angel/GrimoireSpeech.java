@@ -3,6 +3,7 @@ package dev.weaverlib.angel;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -29,6 +30,7 @@ final class GrimoireSpeech {
     );
     private static final ModConfigSpec CONFIG;
     private static final ModConfigSpec.ConfigValue<List<? extends String>> QUOTES;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> WHITELIST;
 
     static {
         var builder=new ModConfigSpec.Builder();
@@ -37,6 +39,9 @@ final class GrimoireSpeech {
             "An empty list disables configured lines; context-specific observations may still be used.")
             .defineList("ambientQuotes",DEFAULT_QUOTES,value->value instanceof String text
                 && !text.isBlank() && text.length()<=512);
+        WHITELIST=builder.comment("Player UUIDs the Grimoire will not leave automatically.",
+            "A whitelisted holder keeps it until an administrator manually transfers it.")
+            .defineList("whitelistedPlayers",List.of(),GrimoireSpeech::isUuid);
         CONFIG=builder.build();
     }
 
@@ -78,6 +83,10 @@ final class GrimoireSpeech {
     static Component asGrimoireMessage(String message){
         return Component.literal("Grimoire: ").withStyle(ChatFormatting.DARK_PURPLE,ChatFormatting.ITALIC)
             .append(Component.literal(message).withStyle(ChatFormatting.ITALIC));
+    }
+
+    static boolean isWhitelisted(UUID playerId) {
+        return WHITELIST.get().contains(playerId.toString());
     }
 
     private static void commands(RegisterCommandsEvent event){
@@ -123,6 +132,60 @@ final class GrimoireSpeech {
                         .executes(context->transfer(context.getSource(),
                             EntityArgument.getPlayer(context,"holder"),
                             EntityArgument.getPlayer(context,"recipient")))))));
+
+        event.getDispatcher().register(Commands.literal("weavergrimoire")
+            .requires(source->source.hasPermission(2))
+            .then(Commands.literal("whitelist")
+                .then(Commands.literal("add")
+                    .then(Commands.argument("player",EntityArgument.player())
+                        .executes(context->setWhitelisted(context.getSource(),
+                            EntityArgument.getPlayer(context,"player"),true))))
+                .then(Commands.literal("remove")
+                    .then(Commands.argument("player",EntityArgument.player())
+                        .executes(context->setWhitelisted(context.getSource(),
+                            EntityArgument.getPlayer(context,"player"),false))))
+                .then(Commands.literal("list")
+                    .executes(context->listWhitelisted(context.getSource())))));
+    }
+
+    private static int setWhitelisted(net.minecraft.commands.CommandSourceStack source,
+            ServerPlayer player,boolean add) {
+        List<String> entries=new ArrayList<>(WHITELIST.get());
+        String id=player.getUUID().toString();
+        boolean changed=add?(!entries.contains(id)&&entries.add(id)):entries.remove(id);
+        if(!changed){
+            source.sendFailure(Component.literal(add?"That player is already on the Grimoire whitelist."
+                :"That player is not on the Grimoire whitelist."));
+            return 0;
+        }
+        WHITELIST.set(entries);
+        CONFIG.save();
+        source.sendSuccess(()->Component.literal((add?"Added ":"Removed ")+player.getGameProfile().getName()
+            +(add?" to":" from")+" the Grimoire whitelist."),false);
+        return 1;
+    }
+
+    private static int listWhitelisted(net.minecraft.commands.CommandSourceStack source) {
+        List<String> entries=List.copyOf(WHITELIST.get());
+        if(entries.isEmpty()){
+            source.sendSuccess(()->Component.literal("The Grimoire whitelist is empty."),false);
+            return 0;
+        }
+        List<String> names=new ArrayList<>();
+        for(String entry:entries){
+            try{
+                UUID id=UUID.fromString(entry);
+                names.add(source.getServer().getProfileCache().get(id)
+                    .map(profile->profile.getName()+" ("+id+")").orElse(id.toString()));
+            }catch(IllegalArgumentException ignored){ }
+        }
+        source.sendSuccess(()->Component.literal("Grimoire whitelist: "+String.join(", ",names)),false);
+        return names.size();
+    }
+
+    private static boolean isUuid(Object value) {
+        if(!(value instanceof String text))return false;
+        try{UUID.fromString(text);return true;}catch(IllegalArgumentException ignored){return false;}
     }
 
     private static int transfer(net.minecraft.commands.CommandSourceStack source,ServerPlayer bearer){
