@@ -19,22 +19,24 @@ final class BloodMistVisual {
         var out = buffers.getBuffer(AngelMesh.layer());
         var matrix = pose.last();
         double time = boss.level().getGameTime() + partialTick;
-        int latitudes = 9, longitudes = 24;
-        double[] scales = {.7, 1.0};
+        int latitudes = 11, longitudes = 28;
+        double[] scales = {.48, .74, 1.0};
         for (int shell = 0; shell < scales.length; shell++) {
             double scale = scales[shell];
             for (int lat = 0; lat < latitudes; lat++) {
                 double phi0 = Math.PI * lat / latitudes;
                 double phi1 = Math.PI * (lat + 1) / latitudes;
                 for (int lon = 0; lon < longitudes; lon++) {
-                    double theta0 = Math.TAU * lon / longitudes + time * (shell == 0 ? .006 : -.004);
-                    double theta1 = Math.TAU * (lon + 1) / longitudes + time * (shell == 0 ? .006 : -.004);
+                    double rotation = shell == 1 ? -.004 : .006;
+                    double theta0 = Math.TAU * lon / longitudes + time * rotation;
+                    double theta1 = Math.TAU * (lon + 1) / longitudes + time * rotation;
                     Vec3 a = point(radius * scale, phi0, theta0, time);
                     Vec3 b = point(radius * scale, phi0, theta1, time);
                     Vec3 c = point(radius * scale, phi1, theta1, time);
                     Vec3 d = point(radius * scale, phi1, theta0, time);
-                    float alpha = shell == 0 ? .07F : .045F;
-                    AngelMesh.quad(out, matrix, shell == 0 ? 0xA31525 : 0x5B1020,
+                    float alpha = shell == 0 ? .075F : shell == 1 ? .10F : .055F;
+                    int color = shell == 1 ? 0x72101D : 0xA31525;
+                    AngelMesh.quad(out, matrix, color,
                         alpha, alpha, alpha, alpha, a, b, c, d);
                 }
             }

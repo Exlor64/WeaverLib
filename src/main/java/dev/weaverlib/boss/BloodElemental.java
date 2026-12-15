@@ -46,6 +46,7 @@ public final class BloodElemental extends Monster {
     private static final EntityDataAccessor<Integer> TENDRIL_HITS = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> LASH_ANIMATION = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> LASH_TARGET = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ROLL_TICKS = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> BUBBLE_TICKS = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> MIST_STATE = SynchedEntityData.defineId(BloodElemental.class, EntityDataSerializers.INT);
@@ -65,7 +66,7 @@ public final class BloodElemental extends Monster {
         () -> EntityType.Builder.<BloodGrabTendril>of(BloodGrabTendril::new, MobCategory.MISC).sized(.7F, .9F)
             .noSave().noSummon().clientTrackingRange(48).updateInterval(1).build("weaverlib:blood_grab_tendril"));
 
-    private final ServerBossEvent bossBar = new ServerBossEvent(displayName(), BossEvent.BossBarColor.RED,
+    private final ServerBossEvent bossBar = new ServerBossEvent(Component.translatable("entity.weaverlib.blood_elemental"), BossEvent.BossBarColor.RED,
         BossEvent.BossBarOverlay.PROGRESS);
     private UUID grabbedPlayer;
     private int grabTime;
@@ -76,7 +77,6 @@ public final class BloodElemental extends Monster {
     private int mistElapsed;
     private BloodGrabTendril grabTendril;
     private float displayedProgress = -1.0F;
-    private int displayedTendrils = -1;
 
     public BloodElemental(EntityType<? extends BloodElemental> type, Level level) {
         super(type, level);
@@ -114,6 +114,7 @@ public final class BloodElemental extends Monster {
         builder.define(TENDRIL_HITS, 0);
         builder.define(PHASE, 1);
         builder.define(LASH_ANIMATION, 0);
+        builder.define(LASH_TARGET, -1);
         builder.define(ROLL_TICKS, 0);
         builder.define(BUBBLE_TICKS, 0);
         builder.define(MIST_STATE, 0);
@@ -125,6 +126,10 @@ public final class BloodElemental extends Monster {
     public int hitsOnCurrentTendril() { return entityData.get(TENDRIL_HITS); }
     public boolean phaseTwo() { return entityData.get(PHASE) >= 2; }
     public int lashAnimation() { return entityData.get(LASH_ANIMATION); }
+    public LivingEntity lashTarget() {
+        var target = level().getEntity(entityData.get(LASH_TARGET));
+        return target instanceof LivingEntity living ? living : null;
+    }
     public int bubbleTicks() { return entityData.get(BUBBLE_TICKS); }
     public int mistState() { return entityData.get(MIST_STATE); }
     public int mistTicks() { return entityData.get(MIST_TICKS); }
@@ -205,19 +210,11 @@ public final class BloodElemental extends Monster {
         }
     }
 
-    private Component displayName() {
-        return Component.literal("Blood Elemental  •  Tendrils: " + tendrils());
-    }
-
     private void refreshBossBar() {
         float progress = Math.clamp(getHealth() / getMaxHealth(), 0.0F, 1.0F);
         if (progress != displayedProgress) {
             displayedProgress = progress;
             bossBar.setProgress(progress);
-        }
-        if (displayedTendrils != tendrils()) {
-            displayedTendrils = tendrils();
-            bossBar.setName(displayName());
         }
     }
 
@@ -229,6 +226,7 @@ public final class BloodElemental extends Monster {
     private void lash(Player target) {
         if (!target.isAlive() || target.isSpectator() || !hasLineOfSight(target)) return;
         entityData.set(LASH_ANIMATION, tickCount);
+        entityData.set(LASH_TARGET, target.getId());
         float before = target.getHealth();
         target.hurt(bloodDamage(), Math.max(.1F, target.getMaxHealth() * .05F));
         float drained = Math.max(0, before - target.getHealth());
@@ -297,7 +295,7 @@ public final class BloodElemental extends Monster {
 
     private void beginBubbleAttack() {
         entityData.set(BUBBLE_TICKS, 40);
-        spikeCooldown = 180;
+        spikeCooldown = 110;
         level().playSound(null, this, SoundEvents.SLIME_SQUISH, SoundSource.HOSTILE, 1.5F, .35F);
     }
 
@@ -348,11 +346,11 @@ public final class BloodElemental extends Monster {
         }
         if (state == 2) {
             mistElapsed++;
-            if (mistElapsed > 0 && mistElapsed % 60 == 0) summonGroundSpikes();
+            if (mistElapsed > 0 && mistElapsed % 45 == 0) summonGroundSpikes();
             if (left == 0) {
                 entityData.set(MIST_STATE, 3);
                 entityData.set(MIST_TICKS, 60);
-                mistCooldown = 360;
+                mistCooldown = 240;
             } else entityData.set(MIST_TICKS, left);
         } else if (state == 3) {
             if (left == 0) {
@@ -427,8 +425,10 @@ public final class BloodElemental extends Monster {
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        entityData.set(TENDRILS, Math.clamp(tag.getInt("Tendrils"), 0, MAX_TENDRILS));
-        entityData.set(TENDRIL_HITS, Math.clamp(tag.getInt("TendrilHits"), 0, HITS_PER_TENDRIL - 1));
+        entityData.set(TENDRILS, tag.contains("Tendrils")
+            ? Math.clamp(tag.getInt("Tendrils"), 0, MAX_TENDRILS) : MAX_TENDRILS);
+        entityData.set(TENDRIL_HITS, tag.contains("TendrilHits")
+            ? Math.clamp(tag.getInt("TendrilHits"), 0, HITS_PER_TENDRIL - 1) : 0);
         entityData.set(PHASE, tag.getInt("Phase") >= 2 ? 2 : 1);
         refreshBossBar();
     }
@@ -450,7 +450,7 @@ public final class BloodElemental extends Monster {
 
             if (distance <= ATTACK_RANGE * ATTACK_RANGE && attackCooldown <= 0 && tendrils() > 0) {
                 lash(target);
-                attackCooldown = phaseTwo() ? 8 : 12;
+                attackCooldown = phaseTwo() ? 4 : 7;
             }
 
             if (phaseTwo() && mistState() == 0 && bubbleTicks() == 0

@@ -22,7 +22,7 @@ final class BloodSpikeRenderer extends EntityRenderer<BloodSpike> {
     @Override public void render(BloodSpike spike, float yaw, float partialTick, PoseStack pose,
             MultiBufferSource buffers, int packedLight) {
         pose.pushPose();
-        pose.scale(.55F, .55F, .55F);
+        pose.scale(1.15F, 1.15F, 1.15F);
         model.setupAnim(spike, 0, 0, spike.tickCount + partialTick, 0, 0);
         model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
             packedLight, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF);

@@ -24,6 +24,7 @@ final class BloodElementalRenderer extends MobRenderer<BloodElemental, BloodElem
     @Override public void render(BloodElemental entity, float yaw, float partialTick, PoseStack pose,
             MultiBufferSource buffers, int packedLight) {
         super.render(entity, yaw, partialTick, pose, buffers, packedLight);
+        BloodTendrilVisual.render(entity, pose, buffers, partialTick);
         BloodMistVisual.render(entity, pose, buffers, packedLight, partialTick);
     }
 
