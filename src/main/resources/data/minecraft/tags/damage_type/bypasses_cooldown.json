@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "weaverlib:angel_circle",
-    "weaverlib:retributive_smite"
+    "weaverlib:retributive_smite",
+    "weaverlib:blood_spike",
+    "weaverlib:blood_tendril"
   ]
 }

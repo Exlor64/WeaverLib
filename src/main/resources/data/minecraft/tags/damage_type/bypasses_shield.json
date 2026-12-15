@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "weaverlib:angel_chain",
-    "weaverlib:damocles"
+    "weaverlib:damocles",
+    "weaverlib:blood_spike",
+    "weaverlib:blood_tendril"
   ]
 }

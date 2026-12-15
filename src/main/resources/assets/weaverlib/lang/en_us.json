@@ -286,5 +286,8 @@
   "weaverlib.grimoire.insufficient_grace": "The Grimoire needs %s Grace but holds %s.",
   "weaverlib.grimoire.insufficient_vis": "The Grimoire needs %s Vis but holds %s.",
   "itemGroup.weaverlib.creative_tab": "WeaverLib",
-  "item.weaverlib.grimoire_unchained": "Unchained Sentient Grimoire"
+  "item.weaverlib.grimoire_unchained": "Unchained Sentient Grimoire",
+  "entity.weaverlib.blood_elemental": "Blood Elemental",
+  "death.attack.blood_tendril": "%1$s was drained by a Blood Elemental",
+  "death.attack.blood_spike": "%1$s was pierced by a Blood Elemental spike"
 }

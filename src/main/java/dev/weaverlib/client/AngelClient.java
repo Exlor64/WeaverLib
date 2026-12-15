@@ -37,11 +37,13 @@ final class AngelClient {
         bus.addListener(this::registerGrimoireLayer);
         bus.addListener(DivineItemVisuals::setup);
         bus.addListener(this::layers);
+        bus.addListener(this::registerBossLayers);
         bus.addListener(this::renderers);
         bus.addListener(PyraFire::shaders);
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::click);
         NeoForge.EVENT_BUS.addListener(this::hud);
+        NeoForge.EVENT_BUS.addListener(BloodMistVisual::overlay);
         NeoForge.EVENT_BUS.addListener(this::hands);
         NeoForge.EVENT_BUS.addListener(visuals::render);
         NeoForge.EVENT_BUS.addListener(ChainAttackVisual::render);
@@ -51,11 +53,19 @@ final class AngelClient {
 
     private void registerGrimoireLayer(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(GrimoireModel.LAYER_LOCATION,GrimoireModel::createBodyLayer);
+        event.registerLayerDefinition(BloodElementalModel.LAYER_LOCATION,BloodElementalModel::createBodyLayer);
+    }
+
+    private void registerBossLayers(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(BloodSpikeModel.LAYER_LOCATION,BloodSpikeModel::createBodyLayer);
     }
 
     private void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(dev.weaverlib.angel.RetributionCombat.BINDING.get(), ChainBindingRenderer::new);
         e.registerEntityRenderer(dev.weaverlib.angel.CelestialSpells.ANCHOR.get(), CelestialRenderer::new);
+        e.registerEntityRenderer(BloodElemental.TYPE.get(), BloodElementalRenderer::new);
+        e.registerEntityRenderer(BloodElemental.BLOOD_SPIKE.get(), BloodSpikeRenderer::new);
+        e.registerEntityRenderer(BloodElemental.GRAB_TENDRIL.get(), BloodGrabTendrilRenderer::new);
     }
 
     private void keys(RegisterKeyMappingsEvent e) {

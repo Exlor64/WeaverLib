@@ -14,6 +14,7 @@ import com.leclowndu93150.thaumaturge.content.spell.engine.SpellEngine;
 import dev.weaverlib.compat.GoetyCasting;
 import dev.weaverlib.compat.NeoVitaeCompatibility;
 import dev.weaverlib.compat.SoulIntegrity;
+import dev.weaverlib.boss.BloodElemental;
 import dev.weaverlib.rune.FocusComponent;
 import dev.weaverlib.rune.FocusSpell;
 import dev.weaverlib.rune.RuneSpell;
@@ -81,6 +82,7 @@ public final class WeaverLib {
         Angels.register(modBus, container);
         dev.weaverlib.essentia.EssentiaInfusion.register(modBus);
         WeaverCreativeTab.register(modBus);
+        BloodElemental.register(modBus);
         if (hasGoety()) {
             SoulIntegrity.register(modBus);
             GoetyCasting.register(modBus);
