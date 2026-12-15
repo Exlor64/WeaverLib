@@ -1,5 +1,7 @@
 package dev.weaverlib.client;
 
+import dev.weaverlib.boss.BloodElemental;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.weaverlib.angel.AngelAction;
 import dev.weaverlib.angel.AngelBurst;
