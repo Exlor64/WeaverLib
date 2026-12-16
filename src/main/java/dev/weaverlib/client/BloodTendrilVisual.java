@@ -15,47 +15,30 @@ final class BloodTendrilVisual {
     private BloodTendrilVisual() {}
 
     static void render(BloodElemental boss, PoseStack pose, MultiBufferSource buffers, float partialTick) {
-        var out = buffers.getBuffer(AngelMesh.wingLayer());
-        var matrix = pose.last();
-        double time = boss.tickCount + partialTick;
         var target = boss.lashTarget();
+        double time = boss.tickCount + partialTick;
         double lashAge = time - boss.lashAnimation();
-        boolean lashing = target != null && lashAge >= 0 && lashAge < 10;
-        int lashIndex = lashing ? Math.floorMod(target.getId(), BloodElemental.MAX_TENDRILS) : -1;
-        double lashProgress = lashing ? Math.sin(lashAge / 9.0 * Math.PI) : 0;
-
-        for (int i = 0; i < boss.tendrils(); i++) {
-            double angle = Math.PI * 2.0 * i / BloodElemental.MAX_TENDRILS + time * .012;
-            Vec3 outward = new Vec3(Math.cos(angle), 0, Math.sin(angle));
-            Vec3 side = new Vec3(-outward.z, 0, outward.x);
-            Vec3 root = outward.scale(1.0).add(0, 3.45, 0);
-            Vec3 end = outward.scale(4.0 + .25 * Math.sin(time * .035 + i))
-                .add(0, .55 + .22 * Math.sin(time * .04 + i * 1.3), 0);
-            List<Vec3> path = new ArrayList<>(13);
-            if (i == lashIndex) {
-                Vec3 targetEnd = target.position().subtract(boss.position())
-                    .add(0, target.getBbHeight() * .58, 0);
-                end = end.lerp(targetEnd, lashProgress);
+        if (target != null && lashAge >= 0 && lashAge < 10) {
+            Vec3 targetEnd = target.position().subtract(boss.position()).add(0, target.getBbHeight() * .58, 0);
+            Vec3 horizontal = new Vec3(targetEnd.x, 0, targetEnd.z);
+            if (horizontal.lengthSqr() < 1.0e-5) horizontal = new Vec3(0, 0, 1);
+            Vec3 direction = horizontal.normalize();
+            Vec3 side = new Vec3(-direction.z, 0, direction.x);
+            Vec3 root = direction.scale(1.1).add(0, 3.25, 0);
+            double extension = Math.sin(lashAge / 9.0 * Math.PI);
+            Vec3 end = root.lerp(targetEnd, extension);
+            List<Vec3> path = new ArrayList<>(15);
+            for (int i = 0; i <= 14; i++) {
+                double t = i / 14.0;
+                double arc = Math.sin(t * Math.PI) * (.28 + .18 * Math.sin(time * .1));
+                path.add(root.lerp(end, t).add(side.scale(arc)));
             }
-            for (int step = 0; step <= 12; step++) {
-                double t = step / 12.0;
-                double curl = Math.sin(t * Math.PI) * (.2 + .22 * Math.sin(time * .05 + i));
-                Vec3 point = root.lerp(end, t).add(side.scale(curl));
-                point = point.add(0, -Math.sin(t * Math.PI) * (.42 + .12 * Math.sin(time * .03 + i)), 0);
-                path.add(point);
-            }
-            renderTube(out, matrix, path, .33, .095, (i + (int)time / 4) % 3 == 0 ? 0xA91126 : 0x72101D);
-            // Raised ridges catch the light and break up the smooth silhouette like living muscle.
-            for (int ridge = 2; ridge <= 8; ridge += 3) {
-                Vec3 point = path.get(ridge);
-                double t = ridge / 12.0;
-                double r = Mth.lerp((float)t, .33F, .095F);
-                Vec3 ridgePoint = point.add(side.scale(r * .72)).add(0, r * .48, 0);
-                renderTube(out, matrix, List.of(point, ridgePoint), .075, .025, 0xD33A45);
-            }
+            renderTube(buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), path, .38, .15, 0x941727);
+            renderTube(buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), path, .20, .07, 0xC23240);
         }
-
-        if (boss.bubbleTicks() > 0) renderBubbleCoils(boss, out, matrix, time);
+        if (boss.bubbleTicks() > 0) {
+            renderBubbleCoils(boss, buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), time);
+        }
     }
 
     static void renderGrab(PoseStack pose, MultiBufferSource buffers, Vec3 end, double time) {

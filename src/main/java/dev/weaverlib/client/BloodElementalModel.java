@@ -2,6 +2,7 @@ package dev.weaverlib.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import dev.weaverlib.boss.BloodElemental;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -934,6 +935,8 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
 
 	@Override
 	public void setupAnim(BloodElemental entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
+        animationTime = ageInTicks;
+        visibleTendrils = entity.tendrils();
         Layer1.yRot = ageInTicks * (entity.phaseTwo() ? 0.055F : 0.032F);
         Layer1.xRot = (float)Math.sin(ageInTicks * 0.045F) * 0.035F;
         Layer1.zRot = entity.rolling() ? (float)Math.sin(ageInTicks * 0.55F) * 0.58F
@@ -948,8 +951,6 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
             swell = Math.max(swell, (float)Math.sin(t * Math.PI) * .18F);
         }
         Layer1.xScale = Layer1.yScale = Layer1.zScale = 1.0F + swell;
-        // Use one articulated Blockbench tendril as a template and fan it into ten limbs.
-        // This keeps the model's irregular segmented style while matching the boss's ten-part health.
         Tendril.visible = false;
         Tendril2.visible = false;
         Tendril3.visible = false;
@@ -957,10 +958,30 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
         Tendril5.visible = false;
         Tendril6.visible = false;
         Tendril7.visible = false;
+        float phase = ageInTicks * 0.075F;
+        float lash = Math.max(0.0F, 1.0F - (entity.tickCount - entity.lashAnimation()) / 9.0F);
+        Tendril.xRot = (float)Math.sin(phase) * 0.11F;
+        Tendril.yRot = (float)Math.cos(phase * 0.7F) * 0.12F;
+        Tendril.zRot = (float)Math.sin(phase * 0.55F) * 0.14F + lash * 0.35F;
     }
 
 	@Override
 	public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, int packedColor) {
 		Layer1.render(poseStack, vertexConsumer, packedLight, packedOverlay, packedColor);
+		if (visibleTendrils <= 0) return;
+		poseStack.pushPose();
+		Layer1.translateAndRotate(poseStack);
+		poseStack.scale(Layer1.xScale, Layer1.yScale, Layer1.zScale);
+		Tendril.visible = true;
+		for (int i = 0; i < visibleTendrils; i++) {
+			poseStack.pushPose();
+			poseStack.mulPose(Axis.YP.rotationDegrees(i * 36.0F));
+			float sway = (float)Math.sin(animationTime * 0.08F + i * 0.8F) * 0.08F;
+			Tendril.zRot += sway;
+			Tendril.render(poseStack, vertexConsumer, packedLight, packedOverlay, packedColor);
+			Tendril.zRot -= sway;
+			poseStack.popPose();
+		}
+		Tendril.visible = false;
+		poseStack.popPose();
 	}
-}

@@ -200,6 +200,8 @@ public final class BloodElemental extends Monster {
     private void refreshPhase() {
         if (entityData.get(PHASE) == 1 && getHealth() <= getMaxHealth() * .5F) {
             entityData.set(PHASE, 2);
+            entityData.set(TENDRILS, Math.min(MAX_TENDRILS, tendrils() + MAX_TENDRILS / 2));
+            entityData.set(TENDRIL_HITS, 0);
             spikeCooldown = 60;
             mistCooldown = 120;
             level().playSound(null, this, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.3F, .55F);
