@@ -25,10 +25,14 @@ final class BloodTendrilVisual {
         double lashProgress = lashing ? Math.sin(lashAge / 9.0 * Math.PI) : 0;
 
         for (int i = 0; i < boss.tendrils(); i++) {
-            double angle = Math.PI * 2.0 * i / BloodElemental.MAX_TENDRILS + time * .01;
+            double angle = Math.PI * 2.0 * i / BloodElemental.MAX_TENDRILS
+                + .13 * Math.sin(time * .028 + i * 1.7);
             Vec3 outward = new Vec3(Math.cos(angle), 0, Math.sin(angle));
             Vec3 side = new Vec3(-outward.z, 0, outward.x);
-            Vec3 root = outward.scale(1.05).add(0, 3.45, 0);
+            double anchorHeight = 3.15 + .42 * Math.sin(i * 1.37) + .12 * Math.sin(time * .03 + i);
+            Vec3 root = outward.scale(.38)
+                .add(side.scale(.14 * Math.sin(time * .035 + i * 1.9)))
+                .add(0, anchorHeight, 0);
             Vec3 end = outward.scale(5.45 + .24 * Math.sin(time * .025 + i))
                 .add(0, .38 + .24 * Math.sin(time * .03 + i * 1.2), 0);
             if (i == lashIndex) {
