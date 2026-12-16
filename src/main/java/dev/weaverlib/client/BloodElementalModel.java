@@ -987,3 +987,4 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
 		Tendril.visible = false;
 		poseStack.popPose();
 	}
+}
