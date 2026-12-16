@@ -10,35 +10,43 @@ import java.util.List;
 
 /** Opaque, volumetric tendrils and restrained attack telegraphs for the Blood Elemental. */
 final class BloodTendrilVisual {
-    private static final int SIDES = 9;
+    private static final int SIDES = 8;
 
     private BloodTendrilVisual() {}
 
     static void render(BloodElemental boss, PoseStack pose, MultiBufferSource buffers, float partialTick) {
-        var target = boss.lashTarget();
+        var out = buffers.getBuffer(AngelMesh.wingLayer());
+        var matrix = pose.last();
         double time = boss.tickCount + partialTick;
+        var target = boss.lashTarget();
         double lashAge = time - boss.lashAnimation();
-        if (target != null && lashAge >= 0 && lashAge < 10) {
-            Vec3 targetEnd = target.position().subtract(boss.position()).add(0, target.getBbHeight() * .58, 0);
-            Vec3 horizontal = new Vec3(targetEnd.x, 0, targetEnd.z);
-            if (horizontal.lengthSqr() < 1.0e-5) horizontal = new Vec3(0, 0, 1);
-            Vec3 direction = horizontal.normalize();
-            Vec3 side = new Vec3(-direction.z, 0, direction.x);
-            Vec3 root = direction.scale(1.1).add(0, 3.25, 0);
-            double extension = Math.sin(lashAge / 9.0 * Math.PI);
-            Vec3 end = root.lerp(targetEnd, extension);
-            List<Vec3> path = new ArrayList<>(15);
-            for (int i = 0; i <= 14; i++) {
-                double t = i / 14.0;
-                double arc = Math.sin(t * Math.PI) * (.28 + .18 * Math.sin(time * .1));
-                path.add(root.lerp(end, t).add(side.scale(arc)));
+        boolean lashing = target != null && lashAge >= 0 && lashAge < 10;
+        int lashIndex = lashing ? Math.floorMod(target.getId(), BloodElemental.MAX_TENDRILS) : -1;
+        double lashProgress = lashing ? Math.sin(lashAge / 9.0 * Math.PI) : 0;
+
+        for (int i = 0; i < boss.tendrils(); i++) {
+            double angle = Math.PI * 2.0 * i / BloodElemental.MAX_TENDRILS + time * .01;
+            Vec3 outward = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+            Vec3 side = new Vec3(-outward.z, 0, outward.x);
+            Vec3 root = outward.scale(1.05).add(0, 3.45, 0);
+            Vec3 end = outward.scale(5.45 + .24 * Math.sin(time * .025 + i))
+                .add(0, .38 + .24 * Math.sin(time * .03 + i * 1.2), 0);
+            if (i == lashIndex) {
+                Vec3 targetEnd = target.position().subtract(boss.position()).add(0, target.getBbHeight() * .58, 0);
+                end = end.lerp(targetEnd, lashProgress);
             }
-            renderTube(buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), path, .38, .15, 0x941727);
-            renderTube(buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), path, .20, .07, 0xC23240);
+            List<Vec3> path = new ArrayList<>(19);
+            for (int step = 0; step <= 18; step++) {
+                double t = step / 18.0;
+                double curl = Math.sin(t * Math.PI) * (.25 + .16 * Math.sin(time * .04 + i));
+                double droop = Math.sin(t * Math.PI) * (.28 + .10 * Math.cos(time * .025 + i));
+                path.add(root.lerp(end, t).add(side.scale(curl)).add(0, -droop, 0));
+            }
+            // Angular, softly segmented flesh keeps the model's cuboid style without making the limbs rigid.
+            renderTube(out, matrix, path, .40, .075, i % 3 == 0 ? 0x85131E : 0x72101B);
         }
-        if (boss.bubbleTicks() > 0) {
-            renderBubbleCoils(boss, buffers.getBuffer(AngelMesh.wingLayer()), pose.last(), time);
-        }
+
+        if (boss.bubbleTicks() > 0) renderBubbleCoils(boss, out, matrix, time);
     }
 
     static void renderGrab(PoseStack pose, MultiBufferSource buffers, Vec3 end, double time) {
@@ -89,10 +97,12 @@ final class BloodTendrilVisual {
             Vec3 axisB = tangent.cross(axisA).normalize();
             double t = i / (double)(path.size() - 1);
             double radius = Mth.lerp((float)t, (float)startRadius, (float)endRadius);
+            // Broad low-amplitude lobes give the flesh a jointed silhouette without sharp block seams.
+            radius *= 1.0 + .11 * Math.cos(t * Math.PI * 6.0);
             if (i == path.size() - 1) radius *= .18;
             for (int side = 0; side < SIDES; side++) {
                 double a = Math.PI * 2 * side / SIDES;
-                double barb = 1.0 + .06 * Math.cos(a * 3 + i * .72);
+                double barb = 1.0 + .035 * Math.cos(a * 3 + i * .38);
                 rings[i][side] = path.get(i).add(axisA.scale(Math.cos(a) * radius * barb))
                     .add(axisB.scale(Math.sin(a) * radius * barb));
             }
@@ -101,7 +111,8 @@ final class BloodTendrilVisual {
             for (int side = 0; side < SIDES; side++) {
                 int next = (side + 1) % SIDES;
                 double light = .64 + .32 * Math.max(0, Math.cos((side + .5) * Math.PI * 2 / SIDES - .8));
-                int color = shade(baseColor, light * (1.0 - .12 * i / (path.size() - 1.0)));
+                double fleshBand = .94 + .06 * Math.cos((i / (double)(path.size() - 1)) * Math.PI * 6.0);
+                int color = shade(baseColor, light * fleshBand * (1.0 - .08 * i / (path.size() - 1.0)));
                 AngelMesh.quad(out, matrix, color, 1, 1, 1, 1,
                     rings[i][side], rings[i][next], rings[i + 1][next], rings[i + 1][side]);
             }

@@ -938,7 +938,7 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
 	@Override
 	public void setupAnim(BloodElemental entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
         animationTime = ageInTicks;
-        visibleTendrils = entity.tendrils();
+        visibleTendrils = 0;
         Layer1.yRot = ageInTicks * (entity.phaseTwo() ? 0.055F : 0.032F);
         Layer1.xRot = (float)Math.sin(ageInTicks * 0.045F) * 0.035F;
         Layer1.zRot = entity.rolling() ? (float)Math.sin(ageInTicks * 0.55F) * 0.58F
