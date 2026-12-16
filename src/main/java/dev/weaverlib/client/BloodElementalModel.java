@@ -131,6 +131,8 @@ public final class BloodElementalModel extends EntityModel<BloodElemental> {
 	private final ModelPart Layer76;
 	private final ModelPart Layer77;
 	private final ModelPart Layer78;
+	private int visibleTendrils = 10;
+	private float animationTime;
 
 	public BloodElementalModel(ModelPart root) {
 		this.Layer1 = root.getChild("Layer1");
